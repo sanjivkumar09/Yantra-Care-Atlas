@@ -6,13 +6,13 @@ import { searchAtlas, type GlobalSearchResult } from '../lib/search';
 import { useAtlasStore } from '../stores/useAtlasStore';
 
 const QUICK_COMMANDS = [
-  { id: 'cmd-arch', title: 'Go to Architecture Explorer', subtitle: 'Interactive system graph canvas', route: '/architecture' },
-  { id: 'cmd-wf', title: 'Go to Business Flow Explorer', subtitle: '26 animated step-by-step workflows', route: '/workflows' },
-  { id: 'cmd-api', title: 'Go to API Explorer', subtitle: 'Verified REST API endpoints & callers', route: '/api' },
-  { id: 'cmd-db', title: 'Go to Database Explorer', subtitle: 'Interactive ERD across MySQL & Prisma', route: '/database' },
-  { id: 'cmd-sim', title: 'Go to Failure Simulator', subtitle: 'Client-side outage & resilience scenarios', route: '/simulator' },
-  { id: 'cmd-pres', title: 'Launch Presentation Studio', subtitle: '12-scene stakeholder walkthrough', route: '/presentation' },
-  { id: 'cmd-exp', title: 'Open Export Studio', subtitle: 'SVG, PNG, JSON, Markdown, PDF & HTML', route: '/export' },
+  { id: 'cmd-arch', title: 'Go to System Map', subtitle: 'Interactive ecosystem architecture canvas', route: '/architecture' },
+  { id: 'cmd-wf', title: 'Go to Business Flows', subtitle: 'Animated end-to-end operational workflows', route: '/workflows' },
+  { id: 'cmd-api', title: 'Go to Technical Reference · APIs', subtitle: 'Verified REST endpoints & service callers', route: '/reference?tab=api' },
+  { id: 'cmd-db', title: 'Go to Technical Reference · Database', subtitle: 'Interactive schema & entity relationships', route: '/reference?tab=database' },
+  { id: 'cmd-sim', title: 'Go to Infrastructure · Failure Simulator', subtitle: 'Client-side resilience & outage modeling', route: '/infrastructure?tab=simulator' },
+  { id: 'cmd-pres', title: 'Launch Presentation Walkthrough', subtitle: 'Guided stakeholder scenes', route: '/presentation' },
+  { id: 'cmd-exp', title: 'Open Export Studio', subtitle: 'SVG, PNG, JSON, Markdown, PDF & HTML', route: '/presentation?tab=export' },
 ];
 
 export function CommandPalette() {

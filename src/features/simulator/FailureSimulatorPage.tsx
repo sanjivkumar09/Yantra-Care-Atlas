@@ -124,7 +124,9 @@ export function FailureSimulatorPage() {
               type="button"
               onClick={() => {
                 setSelectedId(sc.id);
-                setSearchParams({ scenario: sc.id });
+                const next = new URLSearchParams(searchParams);
+                next.set('scenario', sc.id);
+                setSearchParams(next, { replace: true });
               }}
               data-testid={`sim-scenario-${sc.id}`}
               className={`w-full text-left px-2.5 py-2 rounded-md border text-xs transition-colors ${

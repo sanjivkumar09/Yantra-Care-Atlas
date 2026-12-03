@@ -14,31 +14,42 @@ import {
   type OnSelectionChangeParams,
 } from '@xyflow/react';
 import {
-  BookmarkPlus,
+  ArrowLeft,
+  ChevronRight,
   Crosshair,
   Eye,
   Filter,
-  Layers,
+  Home,
   Maximize2,
   Minimize2,
   RotateCcw,
   Save,
   Search,
-  Tag,
+  SlidersHorizontal,
   Trash2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { atlasSnapshot } from '../../data/snapshotLoader';
 import { AtlasEdge, type AtlasFlowEdgeData } from '../../graph/edges/AtlasEdge';
 import { AtlasNodeCard, type AtlasFlowNodeData } from '../../graph/nodes/AtlasNodeCard';
-import { computeElkLayout } from '../../lib/elkLayout';
+import {
+  computeElkLayout,
+  computeOverviewZoneLayout,
+} from '../../lib/elkLayout';
 import {
   computeUpstreamDownstream,
   filterArchitectureGraph,
+  OVERVIEW_GROUP_MEMBERS,
   resolveEffectiveZoomTier,
+  resolveNodeNavigationTarget,
 } from '../../lib/graphUtils';
-import { useAtlasStore } from '../../stores/useAtlasStore';
+import {
+  useAtlasStore,
+  type DetailLevel,
+  type ViewportSnapshot,
+} from '../../stores/useAtlasStore';
 import type { ArchitectureLayer } from '../../types/architecture';
 
 const nodeTypes = { atlasNode: AtlasNodeCard };
@@ -49,23 +60,39 @@ const LAYER_LABELS: { id: ArchitectureLayer; label: string; color: string }[] = 
   { id: 'technician', label: 'Technician', color: '#F97316' },
   { id: 'admin', label: 'Admin/TEMS', color: '#6366F1' },
   { id: 'erp', label: 'ERP/Store', color: '#14B8A6' },
-  { id: 'backend', label: 'Backend', color: '#1D6FA5' },
+  { id: 'backend', label: 'Backend', color: '#2563EB' },
   { id: 'data', label: 'Data/Cache', color: '#10B981' },
   { id: 'infra', label: 'Infra', color: '#64748B' },
   { id: 'external', label: 'External', color: '#A855F7' },
 ];
 
+const DETAIL_OPTIONS: { id: DetailLevel; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'modules', label: 'Modules' },
+  { id: 'technical', label: 'Technical Detail' },
+];
+
+function getNodeReadableLabel(id: string): string {
+  if (id === 'group-infra') return 'Edge & Hosting';
+  if (id === 'group-external') return 'External Services';
+  return atlasSnapshot.nodes.find((n) => n.id === id)?.name || id;
+}
+
 function ArchitectureCanvasInner() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { fitView, zoomIn, zoomOut, setCenter, getNodes } = useReactFlow();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const { fitView, zoomIn, zoomOut, setCenter, getNodes, getViewport, setViewport } =
+    useReactFlow();
 
   const {
     theme,
     selectedNodeId,
+    selectedEdgeId,
     selectedNodeIds,
     selectNode,
     selectEdge,
     setSelectedNodeIds,
+    clearSelection,
     activeLayers,
     activeCategories,
     activeConfidences,
@@ -74,10 +101,18 @@ function ArchitectureCanvasInner() {
     toggleConfidence,
     toggleStatus,
     resetFilters,
+    detailLevel,
+    setDetailLevel,
+    autoSemanticZoom,
+    setAutoSemanticZoom,
     semanticZoomMode,
-    setSemanticZoomMode,
     currentViewportZoom,
     setCurrentViewportZoom,
+    activeSubsystemId,
+    navHistory,
+    drillIntoSubsystem,
+    navigateBack,
+    navigateToRoot,
     focusMode,
     setFocusMode,
     showMinimap,
@@ -95,20 +130,43 @@ function ArchitectureCanvasInner() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
-  const [nodeQuery, setNodeQuery] = useState('');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [layoutNameInput, setLayoutNameInput] = useState('');
 
-  const effectiveZoomTier = resolveEffectiveZoomTier(semanticZoomMode, currentViewportZoom);
+  // Persist user-dragged node positions across selection, zoom, and inspector toggles
+  const manualPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
+  const pendingViewportRestoreRef = useRef<ViewportSnapshot | null>(null);
+  const pendingFocusNodeIdRef = useRef<string | null>(null);
+  const shouldFitAfterLayoutRef = useRef<boolean>(true);
+  const lastStructureKeyRef = useRef<string>('');
 
-  const parentHasChildren = useMemo(() => {
-    const parents = new Set<string>();
+  const effectiveZoomTier = autoSemanticZoom
+    ? resolveEffectiveZoomTier(semanticZoomMode, currentViewportZoom)
+    : detailLevel === 'overview'
+      ? 1
+      : detailLevel === 'modules'
+        ? 2
+        : 4;
+
+  const isOverviewMode =
+    !activeSubsystemId && (detailLevel === 'overview' || (autoSemanticZoom && effectiveZoomTier === 1));
+
+  const childCountMap = useMemo(() => {
+    const counts = new Map<string, number>();
     for (const n of atlasSnapshot.nodes) {
-      if (n.parentId) parents.add(n.parentId);
+      if (n.parentId) {
+        counts.set(n.parentId, (counts.get(n.parentId) || 0) + 1);
+      }
     }
-    return parents;
+    for (const [gid, members] of Object.entries(OVERVIEW_GROUP_MEMBERS)) {
+      counts.set(gid, members.length);
+    }
+    return counts;
   }, []);
 
   const filtered = useMemo(
@@ -124,6 +182,8 @@ function ArchitectureCanvasInner() {
         collapsedGroupIds,
         focusNodeId: selectedNodeId,
         focusMode,
+        overviewContextMode: isOverviewMode,
+        activeSubsystemId,
       }),
     [
       activeLayers,
@@ -134,6 +194,8 @@ function ArchitectureCanvasInner() {
       collapsedGroupIds,
       selectedNodeId,
       focusMode,
+      isOverviewMode,
+      activeSubsystemId,
     ]
   );
 
@@ -142,89 +204,145 @@ function ArchitectureCanvasInner() {
     [selectedNodeId, filtered.edges]
   );
 
-  // Build React Flow nodes & edges and run ELK layout whenever filtered graph or layout direction changes
+  const handleDrillDown = useCallback(
+    (id: string) => {
+      const hasChildren = (childCountMap.get(id) || 0) > 0;
+      if (!hasChildren) return;
+      const vp = getViewport();
+      shouldFitAfterLayoutRef.current = true;
+      drillIntoSubsystem(id, vp);
+    },
+    [childCountMap, drillIntoSubsystem, getViewport]
+  );
+
+  const handleBack = useCallback(() => {
+    const prev = navigateBack();
+    if (prev?.viewport) {
+      pendingViewportRestoreRef.current = prev.viewport;
+      shouldFitAfterLayoutRef.current = false;
+    } else {
+      shouldFitAfterLayoutRef.current = true;
+    }
+  }, [navigateBack]);
+
+  // Center viewport using actual rendered dimensions when a search result requests focus
+  const centerNodeWithMeasuredSize = useCallback(
+    (nodeId: string) => {
+      const target = getNodes().find((n) => n.id === nodeId);
+      if (!target) return false;
+      const w = target.measured?.width ?? 236;
+      const h = target.measured?.height ?? 84;
+      setCenter(target.position.x + w / 2, target.position.y + h / 2, {
+        zoom: Math.max(0.85, Math.min(1.15, getViewport().zoom)),
+        duration: 280,
+      });
+      return true;
+    },
+    [getNodes, getViewport, setCenter]
+  );
+
+  // Build initial structure & run layout ONLY when graph topology / mode / direction / reset changes
+  const structureKey = useMemo(() => {
+    const nodeIdsKey = filtered.nodes.map((n) => n.id).sort().join(',');
+    const edgeIdsKey = filtered.edges.map((e) => e.id).sort().join(',');
+    return `${isOverviewMode ? 'ov' : detailLevel}|${activeSubsystemId ?? 'root'}|${layoutDirection}|${layoutVersion}|${nodeIdsKey}|${edgeIdsKey}`;
+  }, [filtered.nodes, filtered.edges, isOverviewMode, detailLevel, activeSubsystemId, layoutDirection, layoutVersion]);
+
   useEffect(() => {
     let cancelled = false;
+    lastStructureKeyRef.current = structureKey;
 
-    const rawNodes: Node[] = filtered.nodes.map((archNode) => {
-      let highlightState: AtlasFlowNodeData['highlightState'] = 'none';
-      if (selectedNodeId) {
-        if (archNode.id === selectedNodeId) highlightState = 'selected';
-        else if (trace.upstream.has(archNode.id)) highlightState = 'upstream';
-        else if (trace.downstream.has(archNode.id)) highlightState = 'downstream';
-        else highlightState = 'dimmed';
-      }
+    const rawNodes: Node[] = filtered.nodes.map((archNode) => ({
+      id: archNode.id,
+      type: 'atlasNode',
+      position: manualPositionsRef.current[archNode.id] || { x: 0, y: 0 },
+      selected: false,
+      data: {
+        archNode,
+        zoomLevel: archNode.zoomLevel,
+        hasChildren: (childCountMap.get(archNode.id) || 0) > 0,
+        childCount: childCountMap.get(archNode.id) || 0,
+        isCollapsed: collapsedGroupIds.includes(archNode.id),
+        isSelected: false,
+        highlightState: 'none',
+        overviewMode: isOverviewMode,
+        layoutDirection,
+        onToggleCollapse: toggleGroupCollapsed,
+        onDrillDown: handleDrillDown,
+      } satisfies AtlasFlowNodeData,
+    }));
 
-      return {
-        id: archNode.id,
-        type: 'atlasNode',
-        position: { x: 0, y: 0 },
-        selected: selectedNodeIds.includes(archNode.id),
-        data: {
-          archNode,
-          zoomLevel: archNode.zoomLevel,
-          hasChildren: parentHasChildren.has(archNode.id),
-          isCollapsed: collapsedGroupIds.includes(archNode.id),
-          isSelected: selectedNodeId === archNode.id,
-          highlightState,
-          onToggleCollapse: toggleGroupCollapsed,
-        } satisfies AtlasFlowNodeData,
-      };
-    });
+    const rawEdges: Edge[] = filtered.edges.map((archEdge) => ({
+      id: archEdge.id,
+      source: archEdge.source,
+      target: archEdge.target,
+      type: 'atlasEdge',
+      animated: Boolean(archEdge.animated),
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 14,
+        height: 14,
+        color: '#64748B',
+      },
+      data: {
+        archEdge,
+        showLabel: showEdgeLabels,
+        isHighlighted: false,
+        isDimmed: false,
+      } satisfies AtlasFlowEdgeData,
+    }));
 
-    const rawEdges: Edge[] = filtered.edges.map((archEdge) => {
-      const isHighlighted = trace.connectedEdges.has(archEdge.id);
-      const isDimmed = Boolean(selectedNodeId && !isHighlighted);
-      return {
-        id: archEdge.id,
-        source: archEdge.source,
-        target: archEdge.target,
-        type: 'atlasEdge',
-        animated: Boolean(archEdge.animated || isHighlighted),
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: 14,
-          height: 14,
-          color: isHighlighted ? '#38BDF8' : '#64748B',
-        },
-        data: {
-          archEdge,
-          showLabel: showEdgeLabels,
-          isHighlighted,
-          isDimmed,
-        } satisfies AtlasFlowEdgeData,
-      };
-    });
-
-    computeElkLayout(rawNodes, rawEdges, layoutDirection).then((posMap) => {
+    const applyPositions = (posMap: Map<string, { x: number; y: number }>) => {
       if (cancelled) return;
       setNodes(
-        rawNodes.map((n) => ({
-          ...n,
-          position: posMap.get(n.id) || { x: 0, y: 0 },
+        rawNodes.map((node) => ({
+          ...node,
+          position: manualPositionsRef.current[node.id] || posMap.get(node.id) || { x: 0, y: 0 },
         }))
       );
       setEdges(rawEdges);
+
       requestAnimationFrame(() => {
-        fitView({ padding: 0.1, duration: 200 });
+        if (cancelled) return;
+        if (pendingFocusNodeIdRef.current) {
+          const id = pendingFocusNodeIdRef.current;
+          pendingFocusNodeIdRef.current = null;
+          setTimeout(() => {
+            if (!cancelled) centerNodeWithMeasuredSize(id);
+          }, 50);
+          return;
+        }
+        if (pendingViewportRestoreRef.current) {
+          const vp = pendingViewportRestoreRef.current;
+          pendingViewportRestoreRef.current = null;
+          setViewport(vp, { duration: 220 });
+          return;
+        }
+        if (shouldFitAfterLayoutRef.current) {
+          shouldFitAfterLayoutRef.current = false;
+          fitView({ padding: 0.14, duration: 220, maxZoom: 1.08 });
+        }
       });
-    });
+    };
+
+    if (isOverviewMode && !activeSubsystemId) {
+      const overviewMap = computeOverviewZoneLayout(rawNodes, layoutDirection);
+      applyPositions(overviewMap);
+    } else {
+      computeElkLayout(rawNodes, rawEdges, layoutDirection).then(applyPositions);
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [
-    filtered.nodes.map((n) => n.id).join(','),
-    filtered.edges.map((e) => e.id).join(','),
-    layoutDirection,
-    layoutVersion,
-  ]);
+    // Intentionally exclude selection/highlight/edgeLabel/zoom states so selection & zoom never trigger re-layout
+  }, [structureKey]);
 
-  // Update visual highlight states & edge labels without re-running ELK layout
+  // Separate lightweight visual-state sync (preserves existing node positions & viewport!)
   useEffect(() => {
     setNodes((prev) =>
       prev.map((n) => {
-        const d = n.data as AtlasFlowNodeData;
+        const archNode = (n.data as AtlasFlowNodeData).archNode;
         let highlightState: AtlasFlowNodeData['highlightState'] = 'none';
         if (selectedNodeId) {
           if (n.id === selectedNodeId) highlightState = 'selected';
@@ -232,14 +350,22 @@ function ArchitectureCanvasInner() {
           else if (trace.downstream.has(n.id)) highlightState = 'downstream';
           else highlightState = 'dimmed';
         }
+        const isCollapsed = collapsedGroupIds.includes(n.id);
+        const isSelected = selectedNodeIds.includes(n.id) || selectedNodeId === n.id;
+
         return {
           ...n,
-          selected: selectedNodeIds.includes(n.id),
+          selected: isSelected,
           data: {
-            ...d,
-            isCollapsed: collapsedGroupIds.includes(n.id),
-            isSelected: selectedNodeId === n.id,
+            ...(n.data as AtlasFlowNodeData),
+            archNode,
+            isCollapsed,
+            isSelected,
             highlightState,
+            overviewMode: isOverviewMode,
+            layoutDirection,
+            onToggleCollapse: toggleGroupCollapsed,
+            onDrillDown: handleDrillDown,
           },
         };
       })
@@ -247,416 +373,681 @@ function ArchitectureCanvasInner() {
 
     setEdges((prev) =>
       prev.map((e) => {
-        const d = e.data as AtlasFlowEdgeData;
-        const isHighlighted = trace.connectedEdges.has(e.id);
-        const isDimmed = Boolean(selectedNodeId && !isHighlighted);
+        const edgeData = e.data as AtlasFlowEdgeData | undefined;
+        const archEdge = edgeData?.archEdge;
+        if (!archEdge) return e;
+        const isHighlighted =
+          selectedEdgeId === e.id || (Boolean(selectedNodeId) && trace.connectedEdges.has(e.id));
+        const isDimmed =
+          (Boolean(selectedNodeId) && !trace.connectedEdges.has(e.id)) ||
+          (Boolean(selectedEdgeId) && selectedEdgeId !== e.id);
+        const color = isHighlighted ? '#0EA5E9' : '#64748B';
+
         return {
           ...e,
-          animated: Boolean(d.archEdge?.animated || isHighlighted),
+          selected: selectedEdgeId === e.id,
+          animated: Boolean(archEdge.animated || isHighlighted),
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 14,
+            height: 14,
+            color,
+          },
           data: {
-            ...d,
+            ...edgeData,
+            archEdge,
             showLabel: showEdgeLabels,
             isHighlighted,
             isDimmed,
-          },
+          } satisfies AtlasFlowEdgeData,
         };
       })
     );
-  }, [selectedNodeId, selectedNodeIds, trace, showEdgeLabels, collapsedGroupIds, setNodes, setEdges]);
+  }, [
+    selectedNodeId,
+    selectedEdgeId,
+    selectedNodeIds,
+    trace,
+    showEdgeLabels,
+    collapsedGroupIds,
+    isOverviewMode,
+    layoutDirection,
+    toggleGroupCollapsed,
+    handleDrillDown,
+    setNodes,
+    setEdges,
+  ]);
 
-  const handleSelectionChange = useCallback(
-    ({ nodes: selNodes }: OnSelectionChangeParams) => {
-      if (selNodes.length > 0) {
-        setSelectedNodeIds(selNodes.map((n) => n.id));
+  // Escape key clears selection & closes popovers cleanly
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearSelection();
+        setFilterOpen(false);
+        setViewMenuOpen(false);
+        setSearchFocused(false);
       }
-    },
-    [setSelectedNodeIds]
-  );
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [clearSelection]);
 
-  const handleSearchFocus = (id: string) => {
-    selectNode(id);
-    const target = getNodes().find((n) => n.id === id);
-    if (target) {
-      setCenter(target.position.x + 130, target.position.y + 50, { zoom: 1.05, duration: 400 });
+  // Search across ALL nodes in snapshot (including hidden/collapsed internal modules)
+  const searchResults = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    const visibleIds = new Set(filtered.nodes.map((n) => n.id));
+    return atlasSnapshot.nodes
+      .filter(
+        (n) =>
+          n.name.toLowerCase().includes(q) ||
+          n.shortDescription.toLowerCase().includes(q) ||
+          n.id.toLowerCase().includes(q)
+      )
+      .slice(0, 8)
+      .map((n) => ({
+        node: n,
+        isVisibleNow: visibleIds.has(n.id),
+      }));
+  }, [searchQuery, filtered.nodes]);
+
+  const handleSelectSearchNode = (nodeId: string) => {
+    setSearchQuery('');
+    setSearchFocused(false);
+    const isCurrentlyVisible = filtered.nodes.some((n) => n.id === nodeId);
+    if (isCurrentlyVisible) {
+      selectNode(nodeId);
+      centerNodeWithMeasuredSize(nodeId);
+      return;
     }
+
+    const navTarget = resolveNodeNavigationTarget(nodeId, atlasSnapshot.nodes);
+    pendingFocusNodeIdRef.current = navTarget.focusNodeId;
+    if (navTarget.targetSubsystemId) {
+      drillIntoSubsystem(navTarget.targetSubsystemId, getViewport());
+    } else {
+      setDetailLevel(navTarget.targetDetailLevel);
+    }
+    setTimeout(() => selectNode(nodeId), 40);
   };
 
-  const quickSearchMatches = useMemo(() => {
-    const q = nodeQuery.trim().toLowerCase();
-    if (!q) return [];
-    return filtered.nodes.filter(
-      (n) => n.name.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)
-    ).slice(0, 6);
-  }, [nodeQuery, filtered.nodes]);
+  const handleSelectionChange = useCallback(
+    ({ nodes: selNodes, edges: selEdges }: OnSelectionChangeParams) => {
+      if (selNodes.length === 1) {
+        selectNode(selNodes[0].id);
+      } else if (selNodes.length > 1) {
+        setSelectedNodeIds(selNodes.map((n) => n.id));
+      } else if (selEdges.length === 1) {
+        selectEdge(selEdges[0].id);
+      }
+    },
+    [selectNode, selectEdge, setSelectedNodeIds]
+  );
+
+  const handleResetView = () => {
+    manualPositionsRef.current = {};
+    resetFilters();
+    clearSelection();
+    setDetailLevel('overview');
+    navigateToRoot();
+    shouldFitAfterLayoutRef.current = true;
+    setLayoutVersion((v) => v + 1);
+  };
+
+  const handleApplySavedLayout = (name: string) => {
+    const saved = savedLayouts[name];
+    if (!saved) return;
+    manualPositionsRef.current = { ...saved };
+    setNodes((prev) =>
+      prev.map((n) => (saved[n.id] ? { ...n, position: saved[n.id] } : n))
+    );
+    setViewMenuOpen(false);
+  };
 
   const handleSaveLayout = () => {
-    const name = layoutNameInput.trim() || `Custom ${Object.keys(savedLayouts).length + 1}`;
+    const name = layoutNameInput.trim() || `Layout ${Object.keys(savedLayouts).length + 1}`;
     const positions: Record<string, { x: number; y: number }> = {};
     for (const n of getNodes()) {
-      positions[n.id] = { x: n.position.x, y: n.position.y };
+      positions[n.id] = { x: Math.round(n.position.x), y: Math.round(n.position.y) };
     }
     saveCurrentLayout(name, positions);
     setLayoutNameInput('');
   };
 
-  const handleLoadLayout = (name: string) => {
-    const pos = savedLayouts[name];
-    if (!pos) return;
-    setNodes((prev) =>
-      prev.map((n) => (pos[n.id] ? { ...n, position: pos[n.id] } : n))
-    );
-  };
-
-  const toggleFullscreen = async () => {
-    if (!containerRef.current) return;
+  const toggleFullscreen = () => {
+    const el = containerRef.current;
+    if (!el) return;
     if (!document.fullscreenElement) {
-      await containerRef.current.requestFullscreen?.();
-      setIsFullscreen(true);
+      el.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
     } else {
-      await document.exitFullscreen?.();
-      setIsFullscreen(false);
+      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
     }
   };
 
+  const activeFilterCount =
+    (LAYER_LABELS.length - activeLayers.length > 0 ? 1 : 0) +
+    (activeConfidences.length < 3 ? 1 : 0) +
+    (activeStatuses.length < 6 ? 1 : 0) +
+    (focusMode ? 1 : 0);
+
   return (
-    <div ref={containerRef} className="flex-1 flex flex-col min-h-0 relative bg-[var(--bg-app)]">
-      {/* Top Graph Control Strip */}
-      <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 z-20">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {LAYER_LABELS.map((l) => {
-            const active = activeLayers.includes(l.id);
-            return (
+    <div ref={containerRef} className="relative h-full w-full flex flex-col bg-[var(--bg-canvas)]">
+      {/* Clean single top toolbar */}
+      <div className="shrink-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 backdrop-blur-xs px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+        {/* Left: Breadcrumbs OR Detail Level Switcher */}
+        <div className="flex items-center gap-2 min-w-0">
+          {activeSubsystemId ? (
+            <div className="flex items-center gap-1.5 text-[12px]" data-testid="subsystem-breadcrumbs">
               <button
-                key={l.id}
                 type="button"
-                onClick={() => toggleLayer(l.id)}
-                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-medium border transition-colors ${
-                  active
-                    ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] border-[var(--border-strong)]'
-                    : 'bg-transparent text-[var(--text-muted)] border-transparent opacity-55 hover:opacity-100'
-                }`}
+                onClick={handleBack}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium"
+                data-testid="breadcrumb-back-btn"
               >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
-                {l.label}
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back
               </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Semantic Zoom Selector */}
-          <div className="inline-flex items-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-[11px]">
-            {(['auto', 1, 2, 3] as const).map((mode) => (
               <button
-                key={String(mode)}
                 type="button"
-                onClick={() => setSemanticZoomMode(mode)}
-                title={
-                  mode === 'auto'
-                    ? 'Automatic semantic zoom'
-                    : mode === 1
-                      ? 'L1: Applications & Subsystems'
-                      : mode === 2
-                        ? 'L2: Modules & Services'
-                        : 'L3: Workers, Jobs & Details'
-                }
-                className={`px-2 py-0.5 rounded font-mono transition-colors ${
-                  semanticZoomMode === mode
-                    ? 'bg-[var(--bg-surface)] text-[#0EA5E9] font-semibold shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
+                onClick={() => {
+                  shouldFitAfterLayoutRef.current = true;
+                  navigateToRoot();
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                data-testid="breadcrumb-root-btn"
               >
-                {mode === 'auto' ? `Auto (L${effectiveZoomTier})` : `L${mode}`}
+                <Home className="w-3.5 h-3.5" />
+                System Map
               </button>
-            ))}
-          </div>
-
-          {/* Inline Node Search */}
-          <div className="relative">
-            <div className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-              <Search className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-              <input
-                value={nodeQuery}
-                onChange={(e) => setNodeQuery(e.target.value)}
-                placeholder="Focus node..."
-                className="w-28 sm:w-36 bg-transparent text-xs outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
-                data-testid="graph-node-search"
-              />
+              {navHistory
+                .filter((h) => h.subsystemId)
+                .map((h) => (
+                  <React.Fragment key={h.subsystemId}>
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span className="text-[var(--text-secondary)] truncate max-w-[140px]">
+                      {getNodeReadableLabel(h.subsystemId!)}
+                    </span>
+                  </React.Fragment>
+                ))}
+              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <span className="font-semibold text-[var(--text-primary)] truncate max-w-[200px]">
+                {getNodeReadableLabel(activeSubsystemId)}
+              </span>
             </div>
-            {quickSearchMatches.length > 0 && (
-              <div className="absolute right-0 mt-1 w-64 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-xl z-40 p-1">
-                {quickSearchMatches.map((m) => (
+          ) : (
+            <div
+              className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+              role="group"
+              aria-label="Architecture detail level"
+            >
+              {DETAIL_OPTIONS.map((opt) => {
+                const active = !autoSemanticZoom && detailLevel === opt.id;
+                return (
                   <button
-                    key={m.id}
+                    key={opt.id}
                     type="button"
                     onClick={() => {
-                      handleSearchFocus(m.id);
-                      setNodeQuery('');
+                      shouldFitAfterLayoutRef.current = true;
+                      setAutoSemanticZoom(false);
+                      setDetailLevel(opt.id);
                     }}
-                    className="w-full text-left px-2.5 py-1.5 rounded hover:bg-[var(--bg-hover)] text-xs"
+                    className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[#0EA5E9] text-white shadow-xs'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                    data-testid={`detail-level-${opt.id}`}
                   >
-                    <div className="font-medium text-[var(--text-primary)]">{m.name}</div>
-                    <div className="text-[10px] font-mono text-[var(--text-muted)]">{m.layer} · L{m.zoomLevel}</div>
+                    {opt.label}
                   </button>
-                ))}
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right: Single Integrated Search + Filter Popover + View Options */}
+        <div className="flex items-center gap-2">
+          {/* Integrated Search */}
+          <div className="relative">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] focus-within:border-[#0EA5E9] w-48 sm:w-60">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+              <input
+                ref={searchInputRef}
+                value={searchQuery}
+                onFocus={() => setSearchFocused(true)}
+                onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Find app, service, module..."
+                aria-label="Find node or module"
+                data-testid="map-search-input"
+                className="w-full bg-transparent text-[12px] outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            {searchFocused && searchQuery.trim() && (
+              <div
+                className="absolute right-0 top-9 z-40 w-80 max-h-80 overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-lg p-1.5"
+                data-testid="map-search-results"
+              >
+                {searchResults.length === 0 ? (
+                  <div className="px-3 py-3 text-[11.5px] text-[var(--text-muted)]">
+                    No matching component found.
+                  </div>
+                ) : (
+                  searchResults.map(({ node, isVisibleNow }) => (
+                    <button
+                      key={node.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectSearchNode(node.id);
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-[var(--bg-hover)] flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-[12px] font-medium text-[var(--text-primary)] truncate">
+                          {node.name}
+                        </div>
+                        <div className="text-[10.5px] text-[var(--text-muted)] truncate">
+                          {node.shortDescription}
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
+                        {isVisibleNow ? 'Visible' : 'Open'}
+                      </span>
+                    </button>
+                  ))
+                )}
               </div>
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setFocusMode(!focusMode)}
-            title="Isolate upstream & downstream dependencies of selected node"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-medium ${
-              focusMode
-                ? 'bg-[#0EA5E9]/15 border-[#0EA5E9] text-[#0EA5E9]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Crosshair className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Focus</span>
-          </button>
+          {/* Filter Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setFilterOpen((v) => !v);
+                setViewMenuOpen(false);
+              }}
+              data-testid="map-filter-btn"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium ${
+                activeFilterCount > 0 || filterOpen
+                  ? 'border-[#0EA5E9] bg-[#0EA5E9]/10 text-[#0EA5E9]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>Filter</span>
+              {activeFilterCount > 0 && (
+                <span className="px-1 rounded bg-[#0EA5E9] text-white text-[10px]">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setFilterDrawerOpen((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-medium ${
-              filterDrawerOpen
-                ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Filter className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Filters</span>
-          </button>
+            {filterOpen && (
+              <div className="absolute right-0 top-9 z-40 w-80 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-lg p-3 space-y-3 text-[11.5px]">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    Architectural Zones
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetFilters();
+                      shouldFitAfterLayoutRef.current = true;
+                    }}
+                    className="text-[11px] text-[#0EA5E9] hover:underline"
+                  >
+                    Reset all
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {LAYER_LABELS.map((l) => {
+                    const active = activeLayers.includes(l.id);
+                    return (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => toggleLayer(l.id)}
+                        className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] ${
+                          active
+                            ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                            : 'opacity-45 border-[var(--border-subtle)] text-[var(--text-muted)]'
+                        }`}
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: l.color }}
+                        />
+                        {l.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="font-medium text-[var(--text-secondary)] mb-1.5">
+                    Evidence Confidence
+                  </div>
+                  <div className="flex gap-1.5">
+                    {(['high', 'medium', 'low'] as const).map((c) => {
+                      const active = activeConfidences.includes(c);
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => toggleConfidence(c)}
+                          className={`px-2.5 py-1 rounded-md border capitalize ${
+                            active
+                              ? 'border-[#0EA5E9] bg-[#0EA5E9]/10 text-[#0EA5E9]'
+                              : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {c}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[var(--border-subtle)]">
+                  <div className="font-medium text-[var(--text-secondary)] mb-1.5">
+                    Implementation Status
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      ['verified_implemented', 'partially_implemented', 'inferred'] as const
+                    ).map((st) => {
+                      const active = activeStatuses.includes(st);
+                      return (
+                        <button
+                          key={st}
+                          type="button"
+                          onClick={() => toggleStatus(st)}
+                          className={`px-2 py-1 rounded-md border text-[10.5px] ${
+                            active
+                              ? 'border-emerald-500/60 bg-emerald-500/10 text-emerald-400'
+                              : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {st.replace('_', ' ')}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Compact View Options Menu */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMenuOpen((v) => !v);
+                setFilterOpen(false);
+              }}
+              data-testid="map-view-options-btn"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium ${
+                viewMenuOpen
+                  ? 'border-[#0EA5E9] bg-[#0EA5E9]/10 text-[#0EA5E9]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">View</span>
+            </button>
+
+            {viewMenuOpen && (
+              <div className="absolute right-0 top-9 z-40 w-72 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-lg p-3 space-y-2.5 text-[11.5px]">
+                <div className="flex items-center justify-between">
+                  <span className="text-[var(--text-secondary)]">Layout Orientation</span>
+                  <div className="flex rounded-md border border-[var(--border-subtle)] overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        shouldFitAfterLayoutRef.current = true;
+                        setLayoutDirection('RIGHT');
+                      }}
+                      className={`px-2 py-0.5 text-[11px] ${
+                        layoutDirection === 'RIGHT'
+                          ? 'bg-[#0EA5E9] text-white'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Left → Right
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        shouldFitAfterLayoutRef.current = true;
+                        setLayoutDirection('DOWN');
+                      }}
+                      className={`px-2 py-0.5 text-[11px] ${
+                        layoutDirection === 'DOWN'
+                          ? 'bg-[#0EA5E9] text-white'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Top ↓ Down
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between cursor-pointer py-1">
+                  <span className="text-[var(--text-secondary)]">Show connection labels</span>
+                  <input
+                    type="checkbox"
+                    checked={showEdgeLabels}
+                    onChange={(e) => setShowEdgeLabels(e.target.checked)}
+                    className="accent-[#0EA5E9]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between cursor-pointer py-1">
+                  <span className="text-[var(--text-secondary)]">Show minimap</span>
+                  <input
+                    type="checkbox"
+                    checked={showMinimap}
+                    onChange={(e) => setShowMinimap(e.target.checked)}
+                    className="accent-[#0EA5E9]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between cursor-pointer py-1">
+                  <span className="inline-flex items-center gap-1 text-[var(--text-secondary)]">
+                    <Eye className="w-3.5 h-3.5" />
+                    Isolate selected dependencies
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={focusMode}
+                    onChange={(e) => setFocusMode(e.target.checked)}
+                    disabled={!selectedNodeId}
+                    className="accent-[#0EA5E9]"
+                  />
+                </label>
+
+                <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5">
+                  <div className="text-[11px] font-medium text-[var(--text-secondary)]">
+                    Custom Node Positions
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={layoutNameInput}
+                      onChange={(e) => setLayoutNameInput(e.target.value)}
+                      placeholder="Snapshot name..."
+                      className="flex-1 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveLayout}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#0EA5E9] text-white text-[11px]"
+                    >
+                      <Save className="w-3 h-3" />
+                      Save
+                    </button>
+                  </div>
+                  {Object.keys(savedLayouts).length > 0 && (
+                    <div className="space-y-1 max-h-24 overflow-y-auto pt-1">
+                      {Object.keys(savedLayouts).map((name) => (
+                        <div key={name} className="flex items-center justify-between gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleApplySavedLayout(name)}
+                            className="text-left text-[11px] text-[var(--text-primary)] hover:text-[#0EA5E9] truncate flex-1"
+                          >
+                            {name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteSavedLayout(name)}
+                            aria-label={`Delete layout ${name}`}
+                            className="p-0.5 text-[var(--text-muted)] hover:text-rose-400"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Expandable Filter & Saved Layouts Bar */}
-      {filterDrawerOpen && (
-        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs z-20">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">Confidence:</span>
-              {(['high', 'medium', 'low'] as const).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => toggleConfidence(c)}
-                  className={`px-2 py-0.5 rounded border text-[11px] ${
-                    activeConfidences.includes(c)
-                      ? 'bg-[var(--bg-surface)] border-[#0EA5E9]/50 text-[var(--text-primary)]'
-                      : 'opacity-50 border-[var(--border-subtle)]'
-                  }`}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] font-semibold">Status:</span>
-              {(['verified_implemented', 'partially_implemented', 'inferred'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => toggleStatus(st)}
-                  className={`px-2 py-0.5 rounded border text-[11px] ${
-                    activeStatuses.includes(st)
-                      ? 'bg-[var(--bg-surface)] border-emerald-500/50 text-[var(--text-primary)]'
-                      : 'opacity-50 border-[var(--border-subtle)]'
-                  }`}
-                >
-                  {st.replace('_', ' ')}
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="text-[11px] text-[#0EA5E9] hover:underline"
-            >
-              Reset all filters
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <input
-              value={layoutNameInput}
-              onChange={(e) => setLayoutNameInput(e.target.value)}
-              placeholder="Layout name..."
-              className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] w-28 outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleSaveLayout}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] text-[11px]"
-            >
-              <Save className="w-3 h-3" /> Save Layout
-            </button>
-            {Object.keys(savedLayouts).map((name) => (
-              <div key={name} className="inline-flex items-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-                <button
-                  type="button"
-                  onClick={() => handleLoadLayout(name)}
-                  className="px-2 py-0.5 text-[11px] hover:text-[#0EA5E9] inline-flex items-center gap-1"
-                >
-                  <BookmarkPlus className="w-3 h-3" /> {name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteSavedLayout(name)}
-                  aria-label={`Delete layout ${name}`}
-                  className="px-1 py-0.5 text-[var(--text-muted)] hover:text-rose-400"
-                >
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Main React Flow Canvas */}
-      <div className="flex-1 min-h-0 relative">
+      {/* Main Graph Canvas */}
+      <div className="relative flex-1 min-h-0" data-testid="architecture-canvas-container">
         <ReactFlow
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
+          onSelectionChange={handleSelectionChange}
+          onNodeClick={(_, node) => selectNode(node.id)}
+          onNodeDoubleClick={(_, node) => handleDrillDown(node.id)}
+          onNodeDragStop={(_, node) => {
+            manualPositionsRef.current[node.id] = {
+              x: node.position.x,
+              y: node.position.y,
+            };
+          }}
+          onEdgeClick={(_, edge) => selectEdge(edge.id)}
+          onPaneClick={() => {
+            clearSelection();
+            setFilterOpen(false);
+            setViewMenuOpen(false);
+          }}
+          onMoveEnd={(_, vp) => setCurrentViewportZoom(vp.zoom)}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          onNodeClick={(_e, node) => selectNode(node.id)}
-          onEdgeClick={(_e, edge) => selectEdge(edge.id)}
-          onPaneClick={() => {
-            if (!focusMode) selectNode(null);
-          }}
-          onSelectionChange={handleSelectionChange}
-          onMoveEnd={(_e, viewport) => setCurrentViewportZoom(viewport.zoom)}
-          fitView
-          fitViewOptions={{ padding: 0.16 }}
-          minZoom={0.22}
+          minZoom={0.25}
           maxZoom={2.2}
-          selectionOnDrag
-          panOnDrag={[1, 2]}
+          selectionOnDrag={false}
+          panOnDrag
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={20}
+            size={1}
+            color={theme === 'dark' ? '#1E293B' : '#CBD5E1'}
+          />
+
           {showMinimap && (
             <MiniMap
+              position="bottom-right"
               pannable
               zoomable
-              bgColor={theme === 'dark' ? '#11161d' : '#ffffff'}
-              maskColor={theme === 'dark' ? 'rgba(11, 15, 20, 0.75)' : 'rgba(241, 245, 249, 0.72)'}
-              nodeColor={(n) => {
-                const layer = (n.data as AtlasFlowNodeData)?.archNode?.layer;
-                return LAYER_LABELS.find((l) => l.id === layer)?.color || '#64748B';
-              }}
+              className="!bg-[var(--bg-panel)] !border !border-[var(--border-subtle)] !rounded-xl !bottom-14"
+              nodeColor="#38BDF8"
             />
           )}
         </ReactFlow>
 
-        {/* Legend Overlay */}
-        <div className="hidden sm:flex items-center gap-3 absolute top-3 left-3 px-2.5 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 backdrop-blur-xs text-[10.5px] text-[var(--text-secondary)] pointer-events-none">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-[#0EA5E9]" /> Selected
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Upstream
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-amber-500" /> Downstream
-          </span>
-          <span className="font-mono text-[var(--text-muted)]">
-            {filtered.nodes.length} nodes · {filtered.edges.length} edges
-          </span>
-        </div>
-      </div>
+        {/* Minimal Essential Bottom Canvas Controls */}
+        <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
+          <div className="pointer-events-auto inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 backdrop-blur-xs px-2 py-1 shadow-sm text-[11px]">
+            <button
+              type="button"
+              onClick={() => zoomIn({ duration: 150 })}
+              className="p-1 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+              title="Zoom in"
+              aria-label="Zoom in"
+              data-testid="canvas-zoom-in"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+            <span className="font-mono text-[var(--text-secondary)] w-10 text-center" data-testid="canvas-zoom-readout">
+              {Math.round(currentViewportZoom * 100)}%
+            </span>
+            <button
+              type="button"
+              onClick={() => zoomOut({ duration: 150 })}
+              className="p-1 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+              title="Zoom out"
+              aria-label="Zoom out"
+              data-testid="canvas-zoom-out"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <span className="h-3.5 w-px bg-[var(--border-subtle)] mx-0.5" />
+            <button
+              type="button"
+              onClick={() => fitView({ padding: 0.14, duration: 220, maxZoom: 1.08 })}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              data-testid="canvas-fit-view"
+            >
+              <Crosshair className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Fit View</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              data-testid="canvas-reset-view"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Reset</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="p-1 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen canvas'}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen canvas'}
+              data-testid="canvas-fullscreen"
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
 
-      {/* Bottom Toolbar */}
-      <div
-        className="shrink-0 h-10 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 flex items-center justify-between gap-2 text-xs z-20 no-print"
-        data-testid="graph-bottom-toolbar"
-      >
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => zoomOut({ duration: 200 })}
-            aria-label="Zoom out"
-            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <span className="font-mono text-[11px] w-11 text-center text-[var(--text-primary)]">
-            {Math.round(currentViewportZoom * 100)}%
-          </span>
-          <button
-            type="button"
-            onClick={() => zoomIn({ duration: 200 })}
-            aria-label="Zoom in"
-            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => fitView({ padding: 0.16, duration: 300 })}
-            className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)] text-[11px]"
-          >
-            Fit View
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLayoutVersion((v) => v + 1);
-              setTimeout(() => fitView({ padding: 0.16, duration: 300 }), 120);
-            }}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)] text-[11px]"
-          >
-            <RotateCcw className="w-3 h-3" /> Reset Layout
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setLayoutDirection(layoutDirection === 'RIGHT' ? 'DOWN' : 'RIGHT')}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11px]"
-          >
-            <Layers className="w-3 h-3" /> {layoutDirection === 'RIGHT' ? 'LR Flow' : 'TB Flow'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowEdgeLabels(!showEdgeLabels)}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] ${
-              showEdgeLabels
-                ? 'border-[#0EA5E9]/40 bg-[#0EA5E9]/10 text-[#0EA5E9]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-muted)]'
-            }`}
-          >
-            <Tag className="w-3 h-3" /> Labels
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowMinimap(!showMinimap)}
-            className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded border text-[11px] ${
-              showMinimap
-                ? 'border-[#0EA5E9]/40 bg-[#0EA5E9]/10 text-[#0EA5E9]'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-muted)]'
-            }`}
-          >
-            <Eye className="w-3 h-3" /> Minimap
-          </button>
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            aria-label="Toggle fullscreen canvas"
-            className="p-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]"
-          >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </button>
-          <span className="hidden md:inline-block pl-2 border-l border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-muted)]">
-            {selectedNodeIds.length} selected
-          </span>
+          <div className="hidden md:flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 backdrop-blur-xs px-3 py-1 text-[11px] text-[var(--text-muted)]">
+            <span>
+              Click node or connection to inspect · Double-click subsystem to drill in
+            </span>
+          </div>
         </div>
       </div>
     </div>

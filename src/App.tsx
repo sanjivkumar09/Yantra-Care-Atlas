@@ -5,52 +5,44 @@ import { AtlasShell } from './layouts/AtlasShell';
 import { useAtlasStore } from './stores/useAtlasStore';
 
 const EcosystemOverviewPage = lazy(() =>
-  import('./features/architecture/EcosystemOverviewPage').then((m) => ({ default: m.EcosystemOverviewPage }))
+  import('./features/architecture/EcosystemOverviewPage').then((m) => ({
+    default: m.EcosystemOverviewPage,
+  }))
 );
 const ArchitectureExplorerPage = lazy(() =>
-  import('./features/architecture/ArchitectureExplorerPage').then((m) => ({ default: m.ArchitectureExplorerPage }))
+  import('./features/architecture/ArchitectureExplorerPage').then((m) => ({
+    default: m.ArchitectureExplorerPage,
+  }))
 );
 const ApplicationExplorerPage = lazy(() =>
-  import('./features/architecture/ApplicationExplorerPage').then((m) => ({ default: m.ApplicationExplorerPage }))
+  import('./features/architecture/ApplicationExplorerPage').then((m) => ({
+    default: m.ApplicationExplorerPage,
+  }))
 );
 const BusinessFlowExplorerPage = lazy(() =>
-  import('./features/workflows/BusinessFlowExplorerPage').then((m) => ({ default: m.BusinessFlowExplorerPage }))
+  import('./features/workflows/BusinessFlowExplorerPage').then((m) => ({
+    default: m.BusinessFlowExplorerPage,
+  }))
 );
-const ApiExplorerPage = lazy(() =>
-  import('./features/api/ApiExplorerPage').then((m) => ({ default: m.ApiExplorerPage }))
+const TechnicalReferencePage = lazy(() =>
+  import('./features/reference/TechnicalReferencePage').then((m) => ({
+    default: m.TechnicalReferencePage,
+  }))
 );
-const DatabaseExplorerPage = lazy(() =>
-  import('./features/database/DatabaseExplorerPage').then((m) => ({ default: m.DatabaseExplorerPage }))
+const InfrastructureWorkspacePage = lazy(() =>
+  import('./features/infrastructure/InfrastructureWorkspacePage').then((m) => ({
+    default: m.InfrastructureWorkspacePage,
+  }))
 );
-const EventExplorerPage = lazy(() =>
-  import('./features/events/EventExplorerPage').then((m) => ({ default: m.EventExplorerPage }))
-);
-const SourceCodeExplorerPage = lazy(() =>
-  import('./features/source/SourceCodeExplorerPage').then((m) => ({ default: m.SourceCodeExplorerPage }))
-);
-const SecurityArchitecturePage = lazy(() =>
-  import('./features/security/SecurityArchitecturePage').then((m) => ({ default: m.SecurityArchitecturePage }))
-);
-const InfrastructureExplorerPage = lazy(() =>
-  import('./features/infrastructure/InfrastructureExplorerPage').then((m) => ({ default: m.InfrastructureExplorerPage }))
-);
-const DeploymentPipelinePage = lazy(() =>
-  import('./features/infrastructure/DeploymentPipelinePage').then((m) => ({ default: m.DeploymentPipelinePage }))
-);
-const FailureSimulatorPage = lazy(() =>
-  import('./features/simulator/FailureSimulatorPage').then((m) => ({ default: m.FailureSimulatorPage }))
-);
-const ReliabilityDocsPage = lazy(() =>
-  import('./features/infrastructure/ReliabilityDocsPage').then((m) => ({ default: m.ReliabilityDocsPage }))
+const PresentationWorkspacePage = lazy(() =>
+  import('./features/presentation/PresentationWorkspacePage').then((m) => ({
+    default: m.PresentationWorkspacePage,
+  }))
 );
 const VersionExplorerPage = lazy(() =>
-  import('./features/versions/VersionExplorerPage').then((m) => ({ default: m.VersionExplorerPage }))
-);
-const PresentationStudioPage = lazy(() =>
-  import('./features/presentation/PresentationStudioPage').then((m) => ({ default: m.PresentationStudioPage }))
-);
-const ExportStudioPage = lazy(() =>
-  import('./features/export/ExportStudioPage').then((m) => ({ default: m.ExportStudioPage }))
+  import('./features/versions/VersionExplorerPage').then((m) => ({
+    default: m.VersionExplorerPage,
+  }))
 );
 const SettingsPage = lazy(() =>
   import('./features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
@@ -62,7 +54,7 @@ const AboutAtlasPage = lazy(() =>
 function RouteLoadingFallback() {
   return (
     <div className="flex-1 flex items-center justify-center text-xs font-mono text-[var(--text-muted)]">
-      Loading Yantra Care Atlas module...
+      Loading workspace...
     </div>
   );
 }
@@ -83,22 +75,27 @@ export function App() {
           <Suspense fallback={<RouteLoadingFallback />}>
             <Routes>
               <Route path="/" element={<Navigate to="/architecture" replace />} />
-              <Route path="/overview" element={<EcosystemOverviewPage />} />
               <Route path="/architecture" element={<ArchitectureExplorerPage />} />
+              <Route path="/overview" element={<EcosystemOverviewPage />} />
               <Route path="/applications" element={<ApplicationExplorerPage />} />
               <Route path="/workflows" element={<BusinessFlowExplorerPage />} />
-              <Route path="/api" element={<ApiExplorerPage />} />
-              <Route path="/database" element={<DatabaseExplorerPage />} />
-              <Route path="/events" element={<EventExplorerPage />} />
-              <Route path="/source" element={<SourceCodeExplorerPage />} />
-              <Route path="/security" element={<SecurityArchitecturePage />} />
-              <Route path="/infrastructure" element={<InfrastructureExplorerPage />} />
-              <Route path="/deployment" element={<DeploymentPipelinePage />} />
-              <Route path="/simulator" element={<FailureSimulatorPage />} />
-              <Route path="/reliability" element={<ReliabilityDocsPage />} />
+
+              <Route path="/reference" element={<TechnicalReferencePage />} />
+              <Route path="/api" element={<TechnicalReferencePage initialTab="api" />} />
+              <Route path="/database" element={<TechnicalReferencePage initialTab="database" />} />
+              <Route path="/events" element={<TechnicalReferencePage initialTab="events" />} />
+              <Route path="/source" element={<TechnicalReferencePage initialTab="source" />} />
+              <Route path="/security" element={<TechnicalReferencePage initialTab="security" />} />
+
+              <Route path="/infrastructure" element={<InfrastructureWorkspacePage />} />
+              <Route path="/deployment" element={<InfrastructureWorkspacePage initialTab="deployment" />} />
+              <Route path="/simulator" element={<InfrastructureWorkspacePage initialTab="simulator" />} />
+              <Route path="/reliability" element={<InfrastructureWorkspacePage initialTab="reliability" />} />
+
+              <Route path="/presentation" element={<PresentationWorkspacePage />} />
+              <Route path="/export" element={<PresentationWorkspacePage initialTab="export" />} />
+
               <Route path="/versions" element={<VersionExplorerPage />} />
-              <Route path="/presentation" element={<PresentationStudioPage />} />
-              <Route path="/export" element={<ExportStudioPage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/about" element={<AboutAtlasPage />} />
               <Route path="*" element={<Navigate to="/architecture" replace />} />

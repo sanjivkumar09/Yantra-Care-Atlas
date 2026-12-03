@@ -19,27 +19,74 @@ import type { ArchitectureLayer, ArchitectureNode } from '../../types/architectu
 
 export interface AtlasFlowNodeData extends Record<string, unknown> {
   archNode: ArchitectureNode;
-  zoomLevel: 1 | 2 | 3;
+  zoomLevel: 1 | 2 | 3 | 4;
   hasChildren: boolean;
+  childCount?: number;
   isCollapsed: boolean;
   isSelected: boolean;
-  highlightState: 'none' | 'selected' | 'upstream' | 'downstream' | 'dimmed' | 'failed' | 'degraded' | 'unaffected';
+  highlightState:
+    | 'none'
+    | 'selected'
+    | 'upstream'
+    | 'downstream'
+    | 'dimmed'
+    | 'failed'
+    | 'degraded'
+    | 'unaffected';
+  overviewMode?: boolean;
+  layoutDirection?: 'RIGHT' | 'DOWN';
   onToggleCollapse?: (id: string) => void;
+  onDrillDown?: (id: string) => void;
 }
 
-const LAYER_COLORS: Record<ArchitectureLayer, { bar: string; badge: string; text: string }> = {
-  customer: { bar: '#0EA5E9', badge: 'bg-sky-500/12 text-sky-400 border-sky-500/25', text: 'Customer' },
-  technician: { bar: '#F97316', badge: 'bg-orange-500/12 text-orange-400 border-orange-500/25', text: 'Technician' },
-  admin: { bar: '#6366F1', badge: 'bg-indigo-500/12 text-indigo-400 border-indigo-500/25', text: 'Admin/TEMS' },
-  erp: { bar: '#14B8A6', badge: 'bg-teal-500/12 text-teal-400 border-teal-500/25', text: 'ERP/Store' },
-  backend: { bar: '#1D6FA5', badge: 'bg-blue-500/12 text-blue-400 border-blue-500/25', text: 'Backend' },
-  data: { bar: '#10B981', badge: 'bg-emerald-500/12 text-emerald-400 border-emerald-500/25', text: 'Data/Cache' },
-  infra: { bar: '#64748B', badge: 'bg-slate-500/12 text-slate-400 border-slate-500/25', text: 'Infra' },
-  external: { bar: '#A855F7', badge: 'bg-purple-500/12 text-purple-400 border-purple-500/25', text: 'External' },
+const LAYER_META: Record<
+  ArchitectureLayer,
+  { accent: string; tint: string; label: string }
+> = {
+  customer: {
+    accent: '#0EA5E9',
+    tint: 'bg-sky-500/10 text-sky-500',
+    label: 'Customer',
+  },
+  technician: {
+    accent: '#F97316',
+    tint: 'bg-orange-500/10 text-orange-500',
+    label: 'Technician',
+  },
+  admin: {
+    accent: '#6366F1',
+    tint: 'bg-indigo-500/10 text-indigo-400',
+    label: 'Admin',
+  },
+  erp: {
+    accent: '#14B8A6',
+    tint: 'bg-teal-500/10 text-teal-400',
+    label: 'ERP',
+  },
+  backend: {
+    accent: '#2563EB',
+    tint: 'bg-blue-500/10 text-blue-400',
+    label: 'Core',
+  },
+  data: {
+    accent: '#10B981',
+    tint: 'bg-emerald-500/10 text-emerald-400',
+    label: 'Data',
+  },
+  infra: {
+    accent: '#64748B',
+    tint: 'bg-slate-500/10 text-slate-400',
+    label: 'Edge',
+  },
+  external: {
+    accent: '#A855F7',
+    tint: 'bg-purple-500/10 text-purple-400',
+    label: 'External',
+  },
 };
 
 function CategoryIcon({ category }: { category: ArchitectureNode['category'] }) {
-  const cls = 'w-3.5 h-3.5 shrink-0';
+  const cls = 'w-4 h-4 shrink-0';
   switch (category) {
     case 'client_app':
       return <Smartphone className={cls} />;
@@ -66,47 +113,83 @@ function CategoryIcon({ category }: { category: ArchitectureNode['category'] }) 
   }
 }
 
+function getCategoryBorderShape(archNode: ArchitectureNode): string {
+  if (archNode.isGroup || archNode.category === 'external_service') {
+    return 'border-dashed';
+  }
+  return 'border-solid';
+}
+
 function AtlasNodeCardComponent({ data }: NodeProps) {
   const d = data as AtlasFlowNodeData;
-  const { archNode, hasChildren, isCollapsed, highlightState, onToggleCollapse } = d;
-  const layerStyle = LAYER_COLORS[archNode.layer];
+  const {
+    archNode,
+    hasChildren,
+    childCount,
+    isCollapsed,
+    highlightState,
+    overviewMode,
+    layoutDirection = 'RIGHT',
+    onToggleCollapse,
+    onDrillDown,
+  } = d;
+
+  const layer = LAYER_META[archNode.layer];
+  const isVertical = layoutDirection === 'DOWN';
+  const targetPos = isVertical ? Position.Top : Position.Left;
+  const sourcePos = isVertical ? Position.Bottom : Position.Right;
 
   let ringClass = 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]';
   let opacityClass = 'opacity-100';
   if (highlightState === 'selected') {
-    ringClass = 'border-[#0EA5E9] ring-2 ring-[#0EA5E9]/35';
+    ringClass = 'border-[#0EA5E9] ring-2 ring-[#0EA5E9]/35 shadow-md';
   } else if (highlightState === 'upstream') {
-    ringClass = 'border-emerald-500/80 ring-1 ring-emerald-500/30';
+    ringClass = 'border-emerald-500 ring-1 ring-emerald-500/35';
   } else if (highlightState === 'downstream') {
-    ringClass = 'border-amber-500/80 ring-1 ring-amber-500/30';
+    ringClass = 'border-amber-500 ring-1 ring-amber-500/35';
   } else if (highlightState === 'failed') {
-    ringClass = 'border-rose-500 ring-2 ring-rose-500/35';
+    ringClass = 'border-rose-500 ring-2 ring-rose-500/40';
   } else if (highlightState === 'degraded') {
     ringClass = 'border-amber-500 ring-2 ring-amber-500/30';
   } else if (highlightState === 'dimmed') {
-    opacityClass = 'opacity-30';
+    opacityClass = 'opacity-35';
   }
+
+  const isTechOnlyStore = archNode.id === 'mod-tech-store';
+  const isDatabase = archNode.category === 'database' || archNode.category === 'cache';
+  const isCoreHub = archNode.id === 'api-core';
+  const shapeBorder = getCategoryBorderShape(archNode);
+  const canExpandOrDrill = Boolean(hasChildren || archNode.isGroup);
+
+  const width = overviewMode ? 232 : 244;
 
   return (
     <div
-      className={`group relative rounded-lg border bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-all duration-150 ${ringClass} ${opacityClass}`}
-      style={{ width: archNode.zoomLevel === 1 ? 264 : 236 }}
+      className={`group relative ${isDatabase ? 'rounded-2xl' : 'rounded-xl'} border ${shapeBorder} bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-all duration-150 ${ringClass} ${opacityClass}`}
+      style={{
+        width,
+        boxShadow: isCoreHub
+          ? '0 0 0 1px rgba(37, 99, 235, 0.25), var(--shadow-sm)'
+          : undefined,
+      }}
       data-testid={`arch-node-${archNode.id}`}
     >
       <Handle
         type="target"
-        position={Position.Left}
+        position={targetPos}
         className="!w-2 !h-2 !bg-[var(--border-strong)] !border-[var(--bg-surface)]"
       />
+
       <div
-        className="h-1 w-full rounded-t-lg"
-        style={{ backgroundColor: layerStyle.bar }}
+        className={`h-1 w-full ${isDatabase ? 'rounded-t-2xl' : 'rounded-t-xl'}`}
+        style={{ backgroundColor: layer.accent }}
       />
-      <div className="p-2.5">
+
+      <div className={overviewMode ? 'px-3 py-2.5' : 'px-3 py-2.5'}>
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              className="inline-flex items-center justify-center w-6 h-6 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] shrink-0"
+              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg shrink-0 ${layer.tint}`}
               aria-hidden="true"
             >
               <CategoryIcon category={archNode.category} />
@@ -115,53 +198,67 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
               <div className="text-[12.5px] font-semibold leading-tight truncate font-display">
                 {archNode.name}
               </div>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <span className={`text-[10px] px-1.5 py-0 rounded border font-medium ${layerStyle.badge}`}>
-                  {layerStyle.text}
-                </span>
-                <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                  L{archNode.zoomLevel}
-                </span>
-              </div>
+              {isTechOnlyStore && (
+                <div className="text-[9.5px] font-semibold uppercase tracking-wide text-orange-400 mt-0.5">
+                  Technician-Only Access
+                </div>
+              )}
+              {!overviewMode && (
+                <div className="text-[10px] text-[var(--text-muted)] mt-0.5 truncate">
+                  {layer.label}
+                </div>
+              )}
             </div>
           </div>
-          {hasChildren && onToggleCollapse && (
+
+          {canExpandOrDrill && (onDrillDown || onToggleCollapse) && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleCollapse(archNode.id);
+                if (overviewMode && onDrillDown) {
+                  onDrillDown(archNode.id);
+                } else if (onToggleCollapse) {
+                  onToggleCollapse(archNode.id);
+                } else if (onDrillDown) {
+                  onDrillDown(archNode.id);
+                }
               }}
-              title={isCollapsed ? 'Expand subsystem children' : 'Collapse subsystem children'}
-              aria-label={isCollapsed ? `Expand ${archNode.name}` : `Collapse ${archNode.name}`}
-              className="p-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] shrink-0"
+              title={
+                overviewMode
+                  ? `Explore ${archNode.name} internals`
+                  : isCollapsed
+                    ? 'Expand subsystem'
+                    : 'Collapse subsystem'
+              }
+              aria-label={
+                overviewMode
+                  ? `Inspect ${archNode.name} subsystem`
+                  : isCollapsed
+                    ? `Expand ${archNode.name}`
+                    : `Collapse ${archNode.name}`
+              }
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-[10px] font-medium text-[var(--text-secondary)] shrink-0"
+              data-testid={`drill-node-${archNode.id}`}
             >
-              {isCollapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+              {childCount && childCount > 0 ? <span>{childCount}</span> : null}
+              {overviewMode || isCollapsed ? (
+                <ChevronRight className="w-3 h-3" />
+              ) : (
+                <ChevronDown className="w-3 h-3" />
+              )}
             </button>
           )}
         </div>
-        <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-secondary)] line-clamp-2">
+
+        <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-secondary)] line-clamp-1">
           {archNode.shortDescription}
         </p>
-        <div className="mt-2 pt-1.5 border-t border-[var(--border-subtle)] flex items-center justify-between text-[10px] text-[var(--text-muted)]">
-          <span className="inline-flex items-center gap-1">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                archNode.status === 'verified_implemented'
-                  ? 'bg-emerald-500'
-                  : archNode.status === 'partially_implemented'
-                    ? 'bg-amber-500'
-                    : 'bg-sky-500'
-              }`}
-            />
-            {archNode.status === 'verified_implemented' ? 'Verified' : archNode.status.replace('_', ' ')}
-          </span>
-          <span className="font-mono">{archNode.sourceRepo}</span>
-        </div>
       </div>
+
       <Handle
         type="source"
-        position={Position.Right}
+        position={sourcePos}
         className="!w-2 !h-2 !bg-[var(--border-strong)] !border-[var(--bg-surface)]"
       />
     </div>

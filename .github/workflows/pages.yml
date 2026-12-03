@@ -2,7 +2,7 @@ name: Deploy Yantra Care Atlas to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 permissions:
@@ -40,7 +40,14 @@ jobs:
         run: npm test
 
       - name: Build public edition and verify privacy
-        run: npm run build:public
+        run: |
+          npm run build:public
+          npm run privacy:check
+
+      - name: Install Playwright Chromium & run release verification
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -76,7 +76,9 @@ export function BusinessFlowExplorerPage() {
     return () => clearInterval(timer);
   }, [playing, speedMs, workflow]);
 
-  // Compute interactive flowchart graph for the workflow
+  // Compute ELK layout once per selected workflow (never re-run on step playback!)
+  const [wfLayoutPos, setWfLayoutPos] = useState<Map<string, { x: number; y: number }>>(new Map());
+
   useEffect(() => {
     if (!workflow) return;
     let cancelled = false;
@@ -85,77 +87,114 @@ export function BusinessFlowExplorerPage() {
       nodeIds.add(s.fromNodeId);
       nodeIds.add(s.toNodeId);
     }
-    const activeStep = workflow.steps[activeStepIdx] || workflow.steps[0];
     const nodeById = new Map(atlasSnapshot.nodes.map((n) => [n.id, n]));
-
     const rawNodes: Node[] = [...nodeIds]
       .map((id) => nodeById.get(id))
       .filter((n): n is NonNullable<typeof n> => Boolean(n))
-      .map((archNode) => {
-        const isFrom = activeStep?.fromNodeId === archNode.id;
-        const isTo = activeStep?.toNodeId === archNode.id;
-        return {
-          id: archNode.id,
-          type: 'atlasNode',
-          position: { x: 0, y: 0 },
-          data: {
-            archNode,
-            zoomLevel: archNode.zoomLevel,
-            hasChildren: false,
-            isCollapsed: false,
-            isSelected: isFrom || isTo,
-            highlightState: isTo ? 'selected' : isFrom ? 'upstream' : 'none',
-          } satisfies AtlasFlowNodeData,
-        };
-      });
-
-    const rawEdges: Edge[] = workflow.steps.map((s) => {
-      const isActive = s.stepNumber === activeStep?.stepNumber;
-      return {
-        id: `wf-step-${s.stepNumber}`,
-        source: s.fromNodeId,
-        target: s.toNodeId,
-        type: 'atlasEdge',
-        animated: isActive,
-        markerEnd: {
-          type: MarkerType.ArrowClosed,
-          width: 14,
-          height: 14,
-          color: isActive ? '#F97316' : '#64748B',
-        },
+      .map((archNode) => ({
+        id: archNode.id,
+        type: 'atlasNode',
+        position: { x: 0, y: 0 },
         data: {
-          archEdge: {
-            id: `wf-step-${s.stepNumber}`,
-            source: s.fromNodeId,
-            target: s.toNodeId,
-            direction: 'unidirectional',
-            relationshipType: 'business_workflow',
-            protocol: `${s.stepNumber}. ${s.protocol}`,
-            dataExchanged: s.dataExchanged,
-            trigger: s.action,
-            workflows: [workflow.id],
-            failureBehavior: 'See workflow branches',
-            supportingEvidence: s.sourceEvidence,
-            visibility: 'public',
-          },
-          showLabel: true,
-          isHighlighted: isActive,
-          isDimmed: !isActive,
-          isActiveFlow: isActive,
-        } satisfies AtlasFlowEdgeData,
-      };
-    });
+          archNode,
+          zoomLevel: archNode.zoomLevel,
+          hasChildren: false,
+          isCollapsed: false,
+          isSelected: false,
+          highlightState: 'none',
+          overviewMode: true,
+        } satisfies AtlasFlowNodeData,
+      }));
+
+    const rawEdges: Edge[] = workflow.steps.map((s) => ({
+      id: `wf-step-${s.stepNumber}`,
+      source: s.fromNodeId,
+      target: s.toNodeId,
+    }));
 
     computeElkLayout(rawNodes, rawEdges, 'RIGHT').then((posMap) => {
-      if (cancelled) return;
-      setFlowNodes(rawNodes.map((n) => ({ ...n, position: posMap.get(n.id) || { x: 0, y: 0 } })));
-      setFlowEdges(rawEdges);
+      if (!cancelled) setWfLayoutPos(posMap);
     });
 
     return () => {
       cancelled = true;
     };
-  }, [workflow, activeStepIdx]);
+  }, [workflow?.id]);
+
+  // Sync step highlight state without shifting positions
+  useEffect(() => {
+    if (!workflow) return;
+    const nodeIds = new Set<string>();
+    for (const s of workflow.steps) {
+      nodeIds.add(s.fromNodeId);
+      nodeIds.add(s.toNodeId);
+    }
+    const activeStep = workflow.steps[activeStepIdx] || workflow.steps[0];
+    const nodeById = new Map(atlasSnapshot.nodes.map((n) => [n.id, n]));
+
+    setFlowNodes(
+      [...nodeIds]
+        .map((id) => nodeById.get(id))
+        .filter((n): n is NonNullable<typeof n> => Boolean(n))
+        .map((archNode) => {
+          const isFrom = activeStep?.fromNodeId === archNode.id;
+          const isTo = activeStep?.toNodeId === archNode.id;
+          return {
+            id: archNode.id,
+            type: 'atlasNode',
+            position: wfLayoutPos.get(archNode.id) || { x: 0, y: 0 },
+            data: {
+              archNode,
+              zoomLevel: archNode.zoomLevel,
+              hasChildren: false,
+              isCollapsed: false,
+              isSelected: isFrom || isTo,
+              highlightState: isTo ? 'selected' : isFrom ? 'upstream' : 'none',
+              overviewMode: true,
+            } satisfies AtlasFlowNodeData,
+          };
+        })
+    );
+
+    setFlowEdges(
+      workflow.steps.map((s) => {
+        const isActive = s.stepNumber === activeStep?.stepNumber;
+        return {
+          id: `wf-step-${s.stepNumber}`,
+          source: s.fromNodeId,
+          target: s.toNodeId,
+          type: 'atlasEdge',
+          animated: isActive,
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 14,
+            height: 14,
+            color: isActive ? '#F97316' : '#38BDF8',
+          },
+          data: {
+            archEdge: {
+              id: `wf-step-${s.stepNumber}`,
+              source: s.fromNodeId,
+              target: s.toNodeId,
+              direction: 'unidirectional',
+              relationshipType: 'business_workflow',
+              protocol: `${s.stepNumber}. ${s.protocol}`,
+              dataExchanged: s.dataExchanged,
+              trigger: s.action,
+              workflows: [workflow.id],
+              failureBehavior: 'See workflow branches',
+              supportingEvidence: s.sourceEvidence,
+              visibility: 'public',
+            },
+            showLabel: true,
+            isHighlighted: isActive,
+            isDimmed: false,
+            isActiveFlow: isActive,
+          } satisfies AtlasFlowEdgeData,
+        };
+      })
+    );
+  }, [workflow, activeStepIdx, wfLayoutPos]);
 
   const filteredWorkflows = useMemo(
     () =>
@@ -200,7 +239,9 @@ export function BusinessFlowExplorerPage() {
               type="button"
               onClick={() => {
                 setSelectedWfId(wf.id);
-                setSearchParams({ id: wf.id });
+                const next = new URLSearchParams(searchParams);
+                next.set('id', wf.id);
+                setSearchParams(next, { replace: true });
                 setActiveStepIdx(0);
                 setPlaying(false);
               }}
@@ -366,13 +407,14 @@ export function BusinessFlowExplorerPage() {
             <div className="h-[380px] rounded-xl border border-[var(--border-subtle)] overflow-hidden bg-[var(--bg-app)]">
               <ReactFlowProvider>
                 <ReactFlow
+                  key={`${workflow.id}-${wfLayoutPos.size}`}
                   nodes={flowNodes}
                   edges={flowEdges}
                   nodeTypes={nodeTypes}
                   edgeTypes={edgeTypes}
                   onNodeClick={(_e, n) => selectNode(n.id)}
                   fitView
-                  fitViewOptions={{ padding: 0.2 }}
+                  fitViewOptions={{ padding: 0.18, maxZoom: 1.05 }}
                   proOptions={{ hideAttribution: true }}
                 >
                   <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--grid-dot)" />

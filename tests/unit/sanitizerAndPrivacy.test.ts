@@ -50,6 +50,49 @@ describe('Public Sanitizer & Privacy Security Checks', () => {
     expect(sanitized.endpoints.some((e) => e.path.includes('/api/debug'))).toBe(false);
   });
 
+  it('strips source paths, unknown extra fields, and local_only operational artifacts via allowlist', () => {
+    const poisonedLocal: AtlasSnapshot = {
+      ...publicSnapshot,
+      edition: 'local',
+      workflows: [
+        ...publicSnapshot.workflows,
+        {
+          ...publicSnapshot.workflows[0],
+          id: 'secret-wf',
+          visibility: 'local_only',
+        },
+      ],
+      nodes: publicSnapshot.nodes.map((n, idx) =>
+        idx === 0
+          ? ({
+              ...n,
+              secretExtraField: 'INTERNAL_SHOULD_NOT_SURVIVE_SPREAD',
+              sourceRefs: [
+                {
+                  repo: 'yantra_care',
+                  file: 'backend/controllers/secretAdminController.js',
+                  symbol: 'dumpAllPasswords',
+                  lineRange: 'L12-L99',
+                  description: 'Internal controller',
+                },
+              ],
+            } as unknown as typeof n)
+          : n
+      ),
+    };
+
+    const sanitized = sanitizeSnapshotForPublic(poisonedLocal);
+    const json = JSON.stringify(sanitized);
+    expect(json).not.toContain('INTERNAL_SHOULD_NOT_SURVIVE_SPREAD');
+    expect(json).not.toContain('secretAdminController.js');
+    expect(json).not.toContain('dumpAllPasswords');
+    expect(json).not.toContain('L12-L99');
+    expect(sanitized.workflows.some((w) => w.id === 'secret-wf')).toBe(false);
+    expect(sanitized.nodes[0].sourceRefs[0]?.file).toBe('verified-public-capability');
+    expect(sanitized.nodes[0].sourceRefs[0]?.symbol).toBeUndefined();
+    expect(sanitized.nodes[0].sourceRefs[0]?.lineRange).toBeUndefined();
+  });
+
   it('passes automated privacy scan across data/public', () => {
     const violations = scanDirectoryForPrivacy(path.resolve(process.cwd(), 'data/public'));
     expect(violations).toEqual([]);

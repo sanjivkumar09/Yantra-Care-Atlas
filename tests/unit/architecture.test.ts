@@ -100,6 +100,27 @@ describe('Yantra Care Atlas Knowledge Model & Explorers', () => {
     const html = buildStandaloneOfflineHtml(publicSnapshot, 'Test Offline', svg);
     expect(html).toContain('<!DOCTYPE html>');
     expect(html).toContain('Offline Export');
+    expect(html).not.toContain('C:\\Users\\Asus');
+  });
+
+  it('aggregates overview subsystem relationships and resolves hidden nodes', () => {
+    const overview = filterArchitectureGraph({
+      nodes: publicSnapshot.nodes,
+      edges: publicSnapshot.edges,
+      activeLayers: ['customer', 'technician', 'admin', 'erp', 'backend', 'data', 'infra', 'external'],
+      activeCategories: [...new Set(publicSnapshot.nodes.map((n) => n.category))],
+      activeConfidences: ['high', 'medium', 'low'],
+      activeStatuses: ['verified_implemented', 'partially_implemented', 'inferred'],
+      effectiveZoomTier: 1,
+      collapsedGroupIds: [],
+      focusNodeId: null,
+      focusMode: false,
+      overviewContextMode: true,
+    });
+    expect(overview.nodes.some((n) => n.id === 'api-core')).toBe(true);
+    expect(overview.nodes.some((n) => n.id === 'mod-tech-store')).toBe(true);
+    expect(overview.nodes.some((n) => n.id === 'group-infra')).toBe(true);
+    expect(overview.edges.some((e) => (e.aggregatedCount ?? 0) > 1)).toBe(true);
   });
 
   it('computes snapshot diffs cleanly', () => {

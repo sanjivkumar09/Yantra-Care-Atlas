@@ -7,22 +7,42 @@ import type {
   ImplementationStatus,
 } from '../types/architecture';
 
-export type InspectorTab =
-  | 'overview'
+export type InspectorTab = 'overview' | 'connections' | 'workflows' | 'technical';
+export type LegacyInspectorTab =
+  | InspectorTab
   | 'responsibilities'
-  | 'connections'
   | 'data'
   | 'api'
   | 'source'
-  | 'failure'
-  | 'workflows';
+  | 'failure';
 
 export type LayoutDirection = 'RIGHT' | 'DOWN';
-export type SemanticZoomLevel = 'auto' | 1 | 2 | 3;
+export type DetailLevel = 'overview' | 'modules' | 'technical';
+export type SemanticZoomLevel = 'auto' | 1 | 2 | 3 | 4;
+
+export interface ViewportSnapshot {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface NavBreadcrumbEntry {
+  subsystemId: string | null;
+  detailLevel: DetailLevel;
+  viewport?: ViewportSnapshot;
+}
 
 interface SavedNodePosition {
   x: number;
   y: number;
+}
+
+function normalizeInspectorTab(tab: LegacyInspectorTab): InspectorTab {
+  if (tab === 'overview' || tab === 'connections' || tab === 'workflows' || tab === 'technical') {
+    return tab;
+  }
+  if (tab === 'responsibilities') return 'connections';
+  return 'technical';
 }
 
 interface AtlasState {
@@ -42,8 +62,14 @@ interface AtlasState {
   activeConfidences: EvidenceConfidence[];
   activeStatuses: ImplementationStatus[];
 
+  detailLevel: DetailLevel;
+  autoSemanticZoom: boolean;
   semanticZoomMode: SemanticZoomLevel;
   currentViewportZoom: number;
+  activeSubsystemId: string | null;
+  navHistory: NavBreadcrumbEntry[];
+  viewportsByKey: Record<string, ViewportSnapshot>;
+
   focusMode: boolean;
   showMinimap: boolean;
   showEdgeLabels: boolean;
@@ -62,11 +88,12 @@ interface AtlasState {
   setMobileNavOpen: (v: boolean) => void;
   setInspectorOpen: (v: boolean) => void;
   setInspectorWidth: (w: number) => void;
-  setInspectorTab: (tab: InspectorTab) => void;
+  setInspectorTab: (tab: LegacyInspectorTab) => void;
 
   selectNode: (id: string | null) => void;
   selectEdge: (id: string | null) => void;
   setSelectedNodeIds: (ids: string[]) => void;
+  clearSelection: () => void;
 
   toggleLayer: (layer: ArchitectureLayer) => void;
   toggleCategory: (cat: ComponentCategory) => void;
@@ -74,8 +101,15 @@ interface AtlasState {
   toggleStatus: (status: ImplementationStatus) => void;
   resetFilters: () => void;
 
+  setDetailLevel: (level: DetailLevel) => void;
+  setAutoSemanticZoom: (v: boolean) => void;
   setSemanticZoomMode: (mode: SemanticZoomLevel) => void;
   setCurrentViewportZoom: (z: number) => void;
+  drillIntoSubsystem: (subsystemId: string, currentViewport?: ViewportSnapshot) => void;
+  navigateBack: () => NavBreadcrumbEntry | null;
+  navigateToRoot: () => void;
+  saveViewportForKey: (key: string, viewport: ViewportSnapshot) => void;
+
   setFocusMode: (v: boolean) => void;
   setShowMinimap: (v: boolean) => void;
   setShowEdgeLabels: (v: boolean) => void;
@@ -83,6 +117,7 @@ interface AtlasState {
   toggleGroupCollapsed: (groupId: string) => void;
   saveCurrentLayout: (name: string, positions: Record<string, SavedNodePosition>) => void;
   deleteSavedLayout: (name: string) => void;
+  setActiveLayoutName: (name: string) => void;
 
   setCommandPaletteOpen: (v: boolean) => void;
   addRecentSearch: (q: string) => void;
@@ -127,32 +162,38 @@ const ALL_STATUSES: ImplementationStatus[] = [
 
 export const useAtlasStore = create<AtlasState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       theme: 'dark',
       sidebarCollapsed: false,
       mobileNavOpen: false,
-      inspectorOpen: true,
-      inspectorWidth: 380,
+      inspectorOpen: false,
+      inspectorWidth: 376,
       inspectorTab: 'overview',
 
-      selectedNodeId: 'api-core',
+      selectedNodeId: null,
       selectedEdgeId: null,
-      selectedNodeIds: ['api-core'],
+      selectedNodeIds: [],
 
       activeLayers: ALL_LAYERS,
       activeCategories: ALL_CATEGORIES,
       activeConfidences: ALL_CONFIDENCES,
       activeStatuses: ALL_STATUSES,
 
-      semanticZoomMode: 'auto',
-      currentViewportZoom: 0.9,
+      detailLevel: 'overview',
+      autoSemanticZoom: false,
+      semanticZoomMode: 1,
+      currentViewportZoom: 1,
+      activeSubsystemId: null,
+      navHistory: [],
+      viewportsByKey: {},
+
       focusMode: false,
-      showMinimap: true,
+      showMinimap: false,
       showEdgeLabels: true,
       layoutDirection: 'RIGHT',
       collapsedGroupIds: [],
       savedLayouts: {},
-      activeLayoutName: 'ELK Default',
+      activeLayoutName: 'System Context',
 
       commandPaletteOpen: false,
       recentSearches: [],
@@ -163,27 +204,37 @@ export const useAtlasStore = create<AtlasState>()(
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
       setInspectorOpen: (inspectorOpen) => set({ inspectorOpen }),
-      setInspectorWidth: (w) => set({ inspectorWidth: Math.min(560, Math.max(280, w)) }),
-      setInspectorTab: (inspectorTab) => set({ inspectorTab }),
+      setInspectorWidth: (w) => set({ inspectorWidth: Math.min(540, Math.max(280, w)) }),
+      setInspectorTab: (tab) => set({ inspectorTab: normalizeInspectorTab(tab) }),
 
       selectNode: (id) =>
         set({
           selectedNodeId: id,
           selectedEdgeId: null,
           selectedNodeIds: id ? [id] : [],
-          inspectorOpen: id ? true : false,
+          inspectorOpen: Boolean(id),
         }),
       selectEdge: (id) =>
         set({
           selectedEdgeId: id,
           selectedNodeId: null,
-          inspectorOpen: id ? true : false,
+          selectedNodeIds: [],
+          inspectorOpen: Boolean(id),
           inspectorTab: id ? 'connections' : 'overview',
         }),
       setSelectedNodeIds: (ids) =>
         set({
           selectedNodeIds: ids,
-          selectedNodeId: ids.length === 1 ? ids[0] : ids[0] ?? null,
+          selectedNodeId: ids.length >= 1 ? ids[0] : null,
+          selectedEdgeId: null,
+          inspectorOpen: ids.length === 1,
+        }),
+      clearSelection: () =>
+        set({
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          selectedNodeIds: [],
+          inspectorOpen: false,
         }),
 
       toggleLayer: (layer) =>
@@ -218,10 +269,101 @@ export const useAtlasStore = create<AtlasState>()(
           activeStatuses: ALL_STATUSES,
           focusMode: false,
           collapsedGroupIds: [],
+          activeSubsystemId: null,
+          navHistory: [],
         }),
 
-      setSemanticZoomMode: (semanticZoomMode) => set({ semanticZoomMode }),
+      setDetailLevel: (detailLevel) =>
+        set({
+          detailLevel,
+          semanticZoomMode:
+            detailLevel === 'overview' ? 1 : detailLevel === 'modules' ? 2 : 4,
+          activeSubsystemId: null,
+        }),
+      setAutoSemanticZoom: (autoSemanticZoom) =>
+        set((s) => ({
+          autoSemanticZoom,
+          semanticZoomMode: autoSemanticZoom
+            ? 'auto'
+            : s.detailLevel === 'overview'
+              ? 1
+              : s.detailLevel === 'modules'
+                ? 2
+                : 4,
+        })),
+      setSemanticZoomMode: (semanticZoomMode) =>
+        set({
+          semanticZoomMode,
+          autoSemanticZoom: semanticZoomMode === 'auto',
+          detailLevel:
+            semanticZoomMode === 1
+              ? 'overview'
+              : semanticZoomMode === 2
+                ? 'modules'
+                : semanticZoomMode === 'auto'
+                  ? 'overview'
+                  : 'technical',
+        }),
       setCurrentViewportZoom: (currentViewportZoom) => set({ currentViewportZoom }),
+      drillIntoSubsystem: (subsystemId, currentViewport) =>
+        set((s) => {
+          const entry: NavBreadcrumbEntry = {
+            subsystemId: s.activeSubsystemId,
+            detailLevel: s.detailLevel,
+            viewport: currentViewport,
+          };
+          return {
+            navHistory: [...s.navHistory, entry],
+            activeSubsystemId: subsystemId,
+            collapsedGroupIds: s.collapsedGroupIds.filter((id) => id !== subsystemId),
+            selectedNodeId: null,
+            selectedEdgeId: null,
+            selectedNodeIds: [],
+            inspectorOpen: false,
+          };
+        }),
+      navigateBack: () => {
+        const s = get();
+        if (s.navHistory.length === 0) {
+          if (s.activeSubsystemId) {
+            set({
+              activeSubsystemId: null,
+              selectedNodeId: null,
+              selectedEdgeId: null,
+              selectedNodeIds: [],
+              inspectorOpen: false,
+            });
+          }
+          return null;
+        }
+        const prev = s.navHistory[s.navHistory.length - 1];
+        set({
+          navHistory: s.navHistory.slice(0, -1),
+          activeSubsystemId: prev.subsystemId,
+          detailLevel: prev.detailLevel,
+          semanticZoomMode:
+            prev.detailLevel === 'overview' ? 1 : prev.detailLevel === 'modules' ? 2 : 4,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          selectedNodeIds: [],
+          inspectorOpen: false,
+        });
+        return prev;
+      },
+      navigateToRoot: () =>
+        set({
+          activeSubsystemId: null,
+          navHistory: [],
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          selectedNodeIds: [],
+          inspectorOpen: false,
+        }),
+      saveViewportForKey: (key, viewport) =>
+        set((s) => ({
+          viewportsByKey: { ...s.viewportsByKey, [key]: viewport },
+        })),
+
       setFocusMode: (focusMode) => set({ focusMode }),
       setShowMinimap: (showMinimap) => set({ showMinimap }),
       setShowEdgeLabels: (showEdgeLabels) => set({ showEdgeLabels }),
@@ -241,8 +383,9 @@ export const useAtlasStore = create<AtlasState>()(
         set((s) => {
           const copy = { ...s.savedLayouts };
           delete copy[name];
-          return { savedLayouts: copy, activeLayoutName: 'ELK Default' };
+          return { savedLayouts: copy, activeLayoutName: 'System Context' };
         }),
+      setActiveLayoutName: (activeLayoutName) => set({ activeLayoutName }),
 
       setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
       addRecentSearch: (q) =>
@@ -257,11 +400,33 @@ export const useAtlasStore = create<AtlasState>()(
     }),
     {
       name: 'yantra-care-atlas-prefs',
+      version: 2,
+      migrate: (persistedState: unknown) => {
+        const s = (persistedState as Record<string, unknown>) || {};
+        return {
+          theme: (s.theme === 'light' ? 'light' : 'dark') as 'dark' | 'light',
+          sidebarCollapsed: Boolean(s.sidebarCollapsed),
+          inspectorWidth: typeof s.inspectorWidth === 'number' ? s.inspectorWidth : 376,
+          showEdgeLabels: s.showEdgeLabels !== false,
+          layoutDirection: (s.layoutDirection === 'DOWN' ? 'DOWN' : 'RIGHT') as LayoutDirection,
+          savedLayouts:
+            (s.savedLayouts as Record<string, Record<string, SavedNodePosition>>) || {},
+          recentSearches: Array.isArray(s.recentSearches) ? (s.recentSearches as string[]) : [],
+          reducedMotion: Boolean(s.reducedMotion),
+          showMinimap: false,
+          autoSemanticZoom: false,
+          detailLevel: 'overview' as DetailLevel,
+          semanticZoomMode: 1 as SemanticZoomLevel,
+          inspectorOpen: false,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          selectedNodeIds: [],
+        };
+      },
       partialize: (state) => ({
         theme: state.theme,
         sidebarCollapsed: state.sidebarCollapsed,
         inspectorWidth: state.inspectorWidth,
-        showMinimap: state.showMinimap,
         showEdgeLabels: state.showEdgeLabels,
         layoutDirection: state.layoutDirection,
         savedLayouts: state.savedLayouts,
