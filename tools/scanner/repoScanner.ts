@@ -27,17 +27,8 @@ export interface ScanResult {
   discoveredEndpoints: ApiEndpoint[];
   discoveredTables: DatabaseEntity[];
   discoveredEvents: RealtimeEvent[];
-  flutterCustomerSummary: {
-    screens: string[];
-    providers: string[];
-    services: string[];
-    routes: string[];
-  };
-  flutterTechSummary: {
-    screens: string[];
-    providers: string[];
-    services: string[];
-  };
+  flutterCustomerRoutes: string[];
+  flutterTechRoutes: string[];
   stats: {
     totalFilesScanned: number;
     jsAstParsedFiles: number;
@@ -45,6 +36,7 @@ export interface ScanResult {
     prismaModelsParsed: number;
     dartFilesParsed: number;
     endpointsDiscovered: number;
+    publicEndpointsAllowlisted: number;
     tablesDiscovered: number;
     eventsDiscovered: number;
   };
@@ -74,12 +66,43 @@ const DEFAULT_IGNORE = new Set([
   'tests',
 ]);
 
+/**
+ * Explicit Deny-by-Default Public Capability Allowlist.
+ * Only high-level, non-sensitive public/core capability route patterns are permitted in the public edition.
+ * Admin, DM, TEMS, Debug, Engineering disk/dedupe, and internal credentials/maintenance routes stay local_only.
+ */
+const PUBLIC_ENDPOINT_ALLOWLIST: RegExp[] = [
+  /^\/health(?:\/(?:live|ready))?$/,
+  /^\/api\/health(?:\/(?:live|ready))?$/,
+  /^\/api\/auth\/(?:login|register|signup|google|phone\/request-otp|phone\/verify-otp|refresh|logout)$/,
+  /^\/api\/serviceability\/check$/,
+  /^\/api\/service\/pricing$/,
+  /^\/api\/service-areas\/(?:customer-services|public-coverage)$/,
+  /^\/api\/bookings(?:\/(?:public|my-bookings|track\/:orderId))?$/,
+  /^\/api\/payments\/(?:create-order|verify|reconcile|create-checkout-session|confirm-session|webhook)$/,
+  /^\/api\/billing\/:bookingId$/,
+  /^\/api\/yani\/(?:chat|chat\/stream|health)$/,
+  /^\/api\/support\/tickets$/,
+  /^\/api\/notifications(?:\/fcm-token)?$/,
+  /^\/api\/technicians\/(?:catalog|register|me|my-status|my-bookings|earnings)$/,
+  /^\/api\/technicians\/store\/(?:products|cart|orders)$/,
+  /^\/api\/kyc\/(?:submit|my-status)$/,
+  /^\/api\/v1\/integration\/stores\/(?:enroll|pair)$/,
+  /^\/api\/inventory\/items$/,
+  /^\/api\/sales\/invoices$/,
+  /^\/api\/purchases\/orders$/,
+  /^\/api\/marketplace\/(?:listings|orders)$/,
+];
+
+function isPublicCapabilityEndpoint(fullPath: string): boolean {
+  return PUBLIC_ENDPOINT_ALLOWLIST.some((rx) => rx.test(fullPath));
+}
+
 function walkFiles(dir: string, extRegex: RegExp, ignore = DEFAULT_IGNORE): string[] {
   const out: string[] = [];
   if (!fs.existsSync(dir)) return out;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ignore.has(entry.name)) continue;
-    // Never scan env or private key files
     if (/^\.env/i.test(entry.name) || /\.(pem|key|jks|p12|keystore)$/i.test(entry.name)) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -91,28 +114,51 @@ function walkFiles(dir: string, extRegex: RegExp, ignore = DEFAULT_IGNORE): stri
   return out;
 }
 
-function readGitMeta(repoPath: string, id: string, name: string, role: string, techStack: string[]): RepositoryMetadata {
+function readGitMeta(
+  repoPath: string,
+  id: string,
+  name: string,
+  role: string,
+  techStack: string[]
+): { meta: RepositoryMetadata; modifiedRelPaths: Set<string> } {
   let commitHash = 'unknown';
+  let fullCommitHash = 'unknown';
   let branch = 'unknown';
   let lastCommitMessage = '';
+  const modifiedRelPaths = new Set<string>();
+
   try {
-    commitHash = execFileSync('git', ['-C', repoPath, 'rev-parse', '--short=9', 'HEAD'], { encoding: 'utf8' }).trim();
+    fullCommitHash = execFileSync('git', ['-C', repoPath, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    commitHash = fullCommitHash.slice(0, 9);
     branch = execFileSync('git', ['-C', repoPath, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
     lastCommitMessage = execFileSync('git', ['-C', repoPath, 'log', '-1', '--pretty=%s'], { encoding: 'utf8' }).trim();
+    const porcelain = execFileSync('git', ['-C', repoPath, 'status', '--porcelain'], { encoding: 'utf8' });
+    for (const line of porcelain.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const rel = line.slice(3).trim().replace(/\\/g, '/');
+      if (rel) modifiedRelPaths.add(rel);
+    }
   } catch {
-    // Fallback if git metadata unavailable
+    // Git metadata unavailable
   }
+
   const files = walkFiles(repoPath, /\.(js|mjs|cjs|ts|tsx|dart|sql|prisma|sh)$/i);
   return {
-    id,
-    name,
-    role,
-    techStack,
-    commitHash,
-    branch,
-    lastCommitMessage,
-    fileCount: files.length,
-    verifiedDate: new Date().toISOString().slice(0, 10),
+    meta: {
+      id,
+      name,
+      role,
+      techStack,
+      commitHash,
+      fullCommitHash,
+      branch,
+      dirty: modifiedRelPaths.size > 0,
+      modifiedFilesCount: modifiedRelPaths.size,
+      lastCommitMessage,
+      fileCount: files.length,
+      verifiedDate: new Date().toISOString().slice(0, 10),
+    },
+    modifiedRelPaths,
   };
 }
 
@@ -129,9 +175,46 @@ function walkAst(node: any, visitor: (n: any) => void) {
   }
 }
 
-function extractRouteMountPrefixes(routesIndexPath: string): Map<string, string> {
-  const prefixMap = new Map<string, string>();
-  if (!fs.existsSync(routesIndexPath)) return prefixMap;
+interface MountInfo {
+  prefixes: string[];
+  middlewares: string[];
+  roles: string[];
+}
+
+function extractMiddlewareInfo(args: any[]): { middlewares: string[]; roles: string[] } {
+  const middlewares: string[] = [];
+  const roles = new Set<string>();
+  for (const arg of args) {
+    if (!arg) continue;
+    if (arg.type === 'Identifier') {
+      middlewares.push(arg.name);
+      if (arg.name === 'requireAdminAuth') roles.add('admin');
+      if (arg.name === 'requireApprovedTechnician') roles.add('approved_technician');
+      if (arg.name === 'verifyStoreHmac') roles.add('erp_store_hmac');
+    } else if (arg.type === 'CallExpression' && arg.callee?.type === 'Identifier') {
+      middlewares.push(arg.callee.name);
+      if (arg.callee.name === 'roleCheck' || arg.callee.name === 'authorizeRoles') {
+        const arg0 = arg.arguments?.[0];
+        if (arg0?.type === 'ArrayExpression') {
+          for (const el of arg0.elements || []) {
+            if (el?.type === 'Literal' && typeof el.value === 'string') {
+              roles.add(el.value);
+            }
+          }
+        } else {
+          for (const a of arg.arguments || []) {
+            if (a?.type === 'Literal' && typeof a.value === 'string') roles.add(a.value);
+          }
+        }
+      }
+    }
+  }
+  return { middlewares, roles: [...roles] };
+}
+
+function extractRouteMounts(routesIndexPath: string): Map<string, MountInfo> {
+  const mountMap = new Map<string, MountInfo>();
+  if (!fs.existsSync(routesIndexPath)) return mountMap;
   const src = fs.readFileSync(routesIndexPath, 'utf8');
   const importToFile = new Map<string, string>();
 
@@ -153,21 +236,114 @@ function extractRouteMountPrefixes(routesIndexPath: string): Map<string, string>
         node.arguments?.length >= 2
       ) {
         const arg0 = node.arguments[0];
-        const prefix = arg0.type === 'Literal' ? String(arg0.value) : null;
+        const prefix = arg0.type === 'Literal' && typeof arg0.value === 'string' ? arg0.value : null;
         const lastArg = node.arguments[node.arguments.length - 1];
         if (prefix && lastArg?.type === 'Identifier') {
           const importPath = importToFile.get(lastArg.name);
           if (importPath) {
             const base = path.basename(importPath);
-            if (!prefixMap.has(base)) prefixMap.set(base, prefix);
+            const mwInfo = extractMiddlewareInfo(node.arguments.slice(1, -1));
+            const existing = mountMap.get(base) || { prefixes: [], middlewares: [], roles: [] };
+            if (!existing.prefixes.includes(prefix)) existing.prefixes.push(prefix);
+            for (const m of mwInfo.middlewares) {
+              if (!existing.middlewares.includes(m)) existing.middlewares.push(m);
+            }
+            for (const r of mwInfo.roles) {
+              if (!existing.roles.includes(r)) existing.roles.push(r);
+            }
+            mountMap.set(base, existing);
           }
         }
       }
     });
   } catch {
-    // fallback regex if needed
+    // Non-fatal
   }
-  return prefixMap;
+
+  return mountMap;
+}
+
+interface ControllerTrace {
+  services: string[];
+  tables: string[];
+  errorCodes: string[];
+}
+
+function traceControllerFile(controllerPath: string): ControllerTrace {
+  if (!fs.existsSync(controllerPath)) {
+    return { services: [], tables: [], errorCodes: [] };
+  }
+  const src = fs.readFileSync(controllerPath, 'utf8');
+  const services = new Set<string>();
+  const tables = new Set<string>();
+  const errorCodes = new Set<string>();
+
+  for (const m of src.matchAll(/import\s+.*?\s+from\s+['"]([^'"]*(?:services|utils)\/[^'"]+)['"]/g)) {
+    services.add(path.basename(m[1], path.extname(m[1])));
+  }
+  for (const m of src.matchAll(/\b(?:FROM|INTO|UPDATE|JOIN)\s+`?([a-z][a-z0-9_]{2,})`?/gi)) {
+    const tbl = m[1].toLowerCase();
+    if (!['select', 'where', 'values', 'set', 'dual', 'information_schema'].includes(tbl)) {
+      tables.add(tbl);
+    }
+  }
+  for (const m of src.matchAll(/\.status\(\s*(4\d{2}|5\d{2})\s*\)/g)) {
+    errorCodes.add(m[1]);
+  }
+  return {
+    services: [...services],
+    tables: [...tables],
+    errorCodes: [...errorCodes].sort(),
+  };
+}
+
+function scanFlutterClientPaths(repoRoot: string): Set<string> {
+  const paths = new Set<string>();
+  const libDir = path.join(repoRoot, 'lib');
+  const dartFiles = walkFiles(libDir, /\.dart$/);
+  for (const df of dartFiles) {
+    const src = fs.readFileSync(df, 'utf8');
+    // Match string literals containing API path segments
+    for (const m of src.matchAll(/['"`](?:\/?api\/)?([a-z0-9_-]+(?:\/[a-z0-9_:${}-]+)+)['"`]/gi)) {
+      const clean = m[1].replace(/^\//, '').replace(/\$[a-zA-Z0-9_{}]+/g, ':param').toLowerCase();
+      if (clean.includes('/') && !clean.startsWith('assets/') && !clean.startsWith('package:')) {
+        paths.add(clean);
+      }
+    }
+  }
+  return paths;
+}
+
+function matchFlutterCallers(
+  fullPath: string,
+  custPaths: Set<string>,
+  techPaths: Set<string>
+): string[] {
+  const norm = fullPath
+    .replace(/^\/api\//, '')
+    .replace(/^\/+/, '')
+    .replace(/:[a-zA-Z0-9_]+/g, ':param')
+    .toLowerCase();
+  const baseSegment = norm.split('/').slice(0, 2).join('/');
+
+  const callers: string[] = [];
+  const matchesSet = (set: Set<string>) => {
+    if (set.has(norm)) return true;
+    for (const p of set) {
+      if (p === norm || (baseSegment.includes('/') && p.startsWith(baseSegment))) return true;
+    }
+    return false;
+  };
+
+  if (matchesSet(custPaths)) callers.push('Yantra Care Customer App');
+  if (matchesSet(techPaths)) callers.push('Yantra Pro Technician App');
+  if (fullPath.startsWith('/admin') || fullPath.startsWith('/api/admin') || fullPath.startsWith('/api/tems')) {
+    callers.push('Admin & TEMS Console');
+  }
+  if (fullPath.includes('integration/stores') || fullPath.includes('tunnel')) {
+    callers.push('Yantra ERP CloudConnector');
+  }
+  return callers;
 }
 
 function inferModuleFromFile(fileName: string): string {
@@ -178,17 +354,17 @@ function inferModuleFromFile(fileName: string): string {
     .toLowerCase();
 }
 
-function inferNodeIdForModule(mod: string): string {
+function inferNodeIdForModule(mod: string, fullPath: string): string {
+  if (fullPath.startsWith('/admin') || fullPath.startsWith('/api/admin') || mod.includes('admin') || mod.includes('dm') || mod.includes('tems')) return 'svc-admin-api';
   if (mod.includes('auth')) return 'svc-auth';
+  if (fullPath.includes('/technicians/store') || mod.includes('product') || mod.includes('cart') || mod.includes('order')) return 'svc-store-commerce';
   if (mod.includes('booking') || mod.includes('inspection') || mod.includes('availability')) return 'svc-booking-engine';
   if (mod.includes('payment') || mod.includes('billing')) return 'svc-payment-billing';
   if (mod.includes('yani') || mod.includes('ai') || mod.includes('diagnosis')) return 'svc-yani';
   if (mod.includes('store_integration') || mod.includes('storeintegration')) return 'svc-erp-integration';
-  if (mod.includes('technician')) return 'svc-technician-ops';
+  if (mod.includes('technician') || mod.includes('kyc')) return 'svc-technician-ops';
   if (mod.includes('service') || mod.includes('location')) return 'svc-serviceability';
   if (mod.includes('notification') || mod.includes('sms')) return 'svc-notifications';
-  if (mod.includes('product') || mod.includes('cart') || mod.includes('order')) return 'svc-store-commerce';
-  if (mod.includes('admin') || mod.includes('dm') || mod.includes('tems')) return 'svc-admin-api';
   if (mod.includes('support') || mod.includes('chat')) return 'svc-support';
   return 'api-core';
 }
@@ -196,8 +372,11 @@ function inferNodeIdForModule(mod: string): string {
 function scanExpressRoutesAst(
   routeFile: string,
   repoRoot: string,
-  mountPrefix: string,
-  app: 'yantra_api' | 'yantra_erp'
+  mountInfo: MountInfo,
+  app: 'yantra_api' | 'yantra_erp',
+  modifiedRelPaths: Set<string>,
+  custPaths: Set<string>,
+  techPaths: Set<string>
 ): { endpoints: ApiEndpoint[]; parsedOk: boolean } {
   const src = fs.readFileSync(routeFile, 'utf8');
   const relPath = path.relative(repoRoot, routeFile).replace(/\\/g, '/');
@@ -206,11 +385,25 @@ function scanExpressRoutesAst(
   const endpoints: ApiEndpoint[] = [];
   let parsedOk = false;
 
-  const isSensitiveDebug = fileName.toLowerCase().includes('debug');
+  // Map imported controller identifiers to actual file paths
+  const symbolToControllerPath = new Map<string, string>();
+  const controllerTraceCache = new Map<string, ControllerTrace>();
 
   try {
     const ast = acorn.parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true });
     parsedOk = true;
+
+    walkAst(ast, (node) => {
+      if (node.type === 'ImportDeclaration' && node.source?.value) {
+        const target = path.resolve(path.dirname(routeFile), String(node.source.value));
+        for (const spec of node.specifiers || []) {
+          if (spec.local?.name) {
+            symbolToControllerPath.set(spec.local.name, target);
+          }
+        }
+      }
+    });
+
     walkAst(ast, (node) => {
       if (
         node.type === 'CallExpression' &&
@@ -223,14 +416,16 @@ function scanExpressRoutesAst(
         const firstArg = node.arguments[0];
         if (firstArg.type !== 'Literal' || typeof firstArg.value !== 'string') return;
         const subPath = firstArg.value;
-        const fullPath = `${mountPrefix === '/' ? '' : mountPrefix}${subPath === '/' ? '' : subPath}` || '/';
+        const primaryPrefix = mountInfo.prefixes[0] || `/api/${mod}`;
+        const fullPath = `${primaryPrefix === '/' ? '' : primaryPrefix}${subPath === '/' ? '' : subPath}` || '/';
+        const allMountPaths = mountInfo.prefixes.map(
+          (p) => `${p === '/' ? '' : p}${subPath === '/' ? '' : subPath}` || '/'
+        );
 
-        const middlewareNames: string[] = [];
-        for (let i = 1; i < node.arguments.length - 1; i++) {
-          const arg = node.arguments[i];
-          if (arg.type === 'Identifier') middlewareNames.push(arg.name);
-          else if (arg.type === 'CallExpression' && arg.callee?.name) middlewareNames.push(arg.callee.name);
-        }
+        const routeMw = extractMiddlewareInfo(node.arguments.slice(1, -1));
+        const combinedMiddlewares = [...new Set([...mountInfo.middlewares, ...routeMw.middlewares])];
+        const combinedRoles = [...new Set([...mountInfo.roles, ...routeMw.roles])];
+
         const handlerArg = node.arguments[node.arguments.length - 1];
         const controller =
           handlerArg?.type === 'Identifier'
@@ -239,49 +434,58 @@ function scanExpressRoutesAst(
               ? handlerArg.property?.name || 'handler'
               : 'inlineHandler';
 
-        const authRequired =
-          middlewareNames.some((m) => /auth|admin|dm|hmac|approved/i.test(m)) ||
-          mountPrefix.startsWith('/admin') ||
-          mountPrefix.startsWith('/api/admin') ||
-          mountPrefix.startsWith('/api/tems');
+        const ctrlPath = handlerArg?.type === 'Identifier' ? symbolToControllerPath.get(handlerArg.name) : undefined;
+        let trace: ControllerTrace = { services: [], tables: [], errorCodes: [] };
+        if (ctrlPath) {
+          if (!controllerTraceCache.has(ctrlPath)) {
+            controllerTraceCache.set(ctrlPath, traceControllerFile(ctrlPath));
+          }
+          trace = controllerTraceCache.get(ctrlPath)!;
+        }
 
-        const roles: string[] = [];
-        if (middlewareNames.some((m) => /admin/i.test(m)) || mountPrefix.includes('admin')) roles.push('admin');
-        if (middlewareNames.some((m) => /technician|approved/i.test(m)) || fullPath.includes('technician')) roles.push('technician');
-        if (middlewareNames.some((m) => /hmac/i.test(m))) roles.push('erp_store_hmac');
-        if (roles.length === 0 && authRequired) roles.push('authenticated_user');
-        if (!authRequired) roles.push('public');
+        const hasExplicitAuth =
+          combinedMiddlewares.some((m) => /auth|admin|hmac|approved|districtManager/i.test(m)) ||
+          combinedRoles.length > 0;
+        const isConditional = combinedMiddlewares.some((m) => /optionalAuth|requireAdminOrEcosystemAuth/i.test(m));
+        const authRequired: boolean | 'unknown' = isConditional ? 'unknown' : hasExplicitAuth;
 
         const lineRange = node.loc ? `L${node.loc.start.line}-L${node.loc.end.line}` : undefined;
         const id = `ep-${app}-${method.toLowerCase()}-${fullPath.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+        const provenanceState = modifiedRelPaths.has(relPath) ? 'modified_local' : 'committed';
+
+        const isDebug = fileName.toLowerCase().includes('debug') || fullPath.includes('reset-for-testing');
+        const visibility = !isDebug && isPublicCapabilityEndpoint(fullPath) ? 'public' : 'local_only';
 
         endpoints.push({
           id,
           method,
           path: fullPath,
+          mountPrefixes: allMountPaths.length > 1 ? allMountPaths : undefined,
           module: mod,
           app,
-          description: `${method} ${fullPath} handled by ${controller}`,
+          description: `${method} ${fullPath}`,
           authRequired,
-          authorizationRoles: roles,
-          controller,
-          relatedServices: [],
-          errorCodes: authRequired ? ['400', '401', '403', '500'] : ['400', '404', '500'],
-          callers: inferCallers(fullPath, mod),
-          relatedEntities: [],
+          authorizationRoles: combinedRoles,
+          middlewareChain: combinedMiddlewares,
+          controller: ctrlPath ? `${path.basename(ctrlPath)}:${controller}` : controller,
+          relatedServices: trace.services,
+          errorCodes: trace.errorCodes,
+          callers: matchFlutterCallers(fullPath, custPaths, techPaths),
+          relatedEntities: trace.tables,
           relatedWorkflows: [],
-          relatedNodeId: inferNodeIdForModule(mod),
-          status: isSensitiveDebug ? 'verified_implemented' : 'verified_implemented',
+          relatedNodeId: inferNodeIdForModule(mod, fullPath),
+          status: 'verified_implemented',
           sourceRefs: [
             {
               repo: app === 'yantra_api' ? 'yantra-care' : 'yantra-erp',
               file: relPath,
               symbol: controller,
               lineRange,
-              description: `Express route definition for ${method} ${fullPath}`,
+              provenanceState,
+              description: `AST route definition for ${method} ${fullPath}`,
             },
           ],
-          visibility: isSensitiveDebug || fullPath.includes('/reset-for-testing') ? 'local_only' : 'public',
+          visibility,
         });
       }
     });
@@ -292,54 +496,44 @@ function scanExpressRoutesAst(
   return { endpoints, parsedOk };
 }
 
-function inferCallers(fullPath: string, mod: string): string[] {
-  const callers = new Set<string>();
-  if (fullPath.startsWith('/admin') || fullPath.startsWith('/api/admin') || fullPath.startsWith('/api/tems') || fullPath.startsWith('/api/dm')) {
-    callers.add('Admin & TEMS Panel');
-  }
-  if (fullPath.includes('technician') || fullPath.includes('inspection') || fullPath.includes('engineering') || fullPath.includes('kyc')) {
-    callers.add('Yantra Pro Technician App');
-  }
-  if (fullPath.includes('integration/stores') || fullPath.includes('tunnel')) {
-    callers.add('Yantra ERP Backend');
-  }
-  if (
-    mod.includes('auth') ||
-    mod.includes('booking') ||
-    mod.includes('payment') ||
-    mod.includes('service') ||
-    mod.includes('yani') ||
-    mod.includes('support') ||
-    mod.includes('review') ||
-    mod.includes('notification')
-  ) {
-    callers.add('Yantra Care Customer App');
-    callers.add('Yantra Care Website');
-  }
-  if (callers.size === 0) callers.add('Internal / Multi-Client');
-  return [...callers];
-}
-
-function scanErpRoutesTs(serverTsPath: string, repoRoot: string): ApiEndpoint[] {
+function scanErpRoutesTs(
+  serverTsPath: string,
+  repoRoot: string,
+  modifiedRelPaths: Set<string>
+): ApiEndpoint[] {
   if (!fs.existsSync(serverTsPath)) return [];
   const src = fs.readFileSync(serverTsPath, 'utf8');
   const lines = src.split('\n');
   const relPath = path.relative(repoRoot, serverTsPath).replace(/\\/g, '/');
+  const provenanceState = modifiedRelPaths.has(relPath) ? 'modified_local' : 'committed';
   const endpoints: ApiEndpoint[] = [];
   const seen = new Set<string>();
 
   lines.forEach((line, idx) => {
-    const m = line.match(/app\.(get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`]/i);
+    const m = line.match(/app\.(get|post|put|patch|delete)\s*\(\s*['"`]([^'"`]+)['"`](.*)/i);
     if (!m) return;
     const method = m[1].toUpperCase() as ApiEndpoint['method'];
     const fullPath = m[2];
+    const rest = m[3] || '';
     const key = `${method}:${fullPath}`;
     if (seen.has(key)) return;
     seen.add(key);
 
     const mod = fullPath.split('/')[2] || 'erp';
-    const authRequired = !fullPath.includes('/auth/login') && !fullPath.includes('/auth/register') && !fullPath.includes('/health');
-    const isAdminOnly = fullPath.includes('/admin/');
+    const hasAuthMw = /authenticateToken/.test(rest);
+    const roles: string[] = [];
+    const roleMatch = rest.match(/authorizeRoles\(([^)]+)\)/);
+    if (roleMatch) {
+      for (const rm of roleMatch[1].matchAll(/['"`]([^'"`]+)['"`]/g)) {
+        roles.push(rm[1]);
+      }
+    }
+
+    const authRequired: boolean | 'unknown' = hasAuthMw
+      ? true
+      : fullPath.includes('/auth/') || fullPath.includes('/health')
+        ? false
+        : 'unknown';
 
     endpoints.push({
       id: `ep-erp-${method.toLowerCase()}-${fullPath.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')}`,
@@ -347,13 +541,18 @@ function scanErpRoutesTs(serverTsPath: string, repoRoot: string): ApiEndpoint[] 
       path: fullPath,
       module: `erp_${mod}`,
       app: 'yantra_erp',
-      description: `ERP local backend endpoint ${method} ${fullPath}`,
+      description: `ERP local backend route ${method} ${fullPath}`,
       authRequired,
-      authorizationRoles: isAdminOnly ? ['SUPER_ADMIN', 'OWNER'] : authRequired ? ['OWNER', 'MANAGER', 'CASHIER'] : ['public'],
-      controller: 'Yantra ERP Express Handler',
-      relatedServices: mod.includes('marketplace') ? ['MarketplaceOrderService', 'CloudConnectorService'] : ['InventoryService', 'AccountingEngine'],
-      errorCodes: authRequired ? ['400', '401', '403', '500'] : ['400', '500'],
-      callers: ['Yantra ERP Electron UI', 'Yantra Care Cloud Tunnel RPC'],
+      authorizationRoles: roles,
+      middlewareChain: hasAuthMw ? ['authenticateToken'] : [],
+      controller: 'Yantra ERP server.ts',
+      relatedServices: mod.includes('marketplace')
+        ? ['MarketplaceOrderService', 'CloudConnectorService']
+        : mod.includes('inventory')
+          ? ['InventoryService']
+          : [],
+      errorCodes: [],
+      callers: ['Yantra ERP Electron UI'],
       relatedEntities: [],
       relatedWorkflows: [],
       relatedNodeId: mod.includes('marketplace') ? 'erp-marketplace' : 'erp-backend',
@@ -363,10 +562,11 @@ function scanErpRoutesTs(serverTsPath: string, repoRoot: string): ApiEndpoint[] 
           repo: 'yantra-erp',
           file: relPath,
           lineRange: `L${idx + 1}`,
-          description: `ERP route ${method} ${fullPath}`,
+          provenanceState,
+          description: `ERP Express route ${method} ${fullPath}`,
         },
       ],
-      visibility: isAdminOnly ? 'local_only' : 'public',
+      visibility: !fullPath.includes('/admin/') && isPublicCapabilityEndpoint(fullPath) ? 'public' : 'local_only',
     });
   });
 
@@ -389,7 +589,11 @@ function inferSqlDomain(tableName: string): DatabaseEntity['domain'] {
   return 'customers';
 }
 
-function parseSqlTables(beDir: string, repoRoot: string): { tables: DatabaseEntity[]; sqlFileCount: number } {
+function parseSqlTables(
+  beDir: string,
+  repoRoot: string,
+  modifiedRelPaths: Set<string>
+): { tables: DatabaseEntity[]; sqlFileCount: number } {
   const files = walkFiles(beDir, /\.(sql|js|mjs)$/i);
   const tableMap = new Map<string, DatabaseEntity>();
   let sqlFileCount = 0;
@@ -398,6 +602,7 @@ function parseSqlTables(beDir: string, repoRoot: string): { tables: DatabaseEnti
     if (file.endsWith('.sql')) sqlFileCount++;
     const src = fs.readFileSync(file, 'utf8');
     const rel = path.relative(repoRoot, file).replace(/\\/g, '/');
+    const provenanceState = modifiedRelPaths.has(rel) ? 'modified_local' : 'committed';
 
     const regex = /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?([a-zA-Z0-9_]+)`?\s*\(([\s\S]*?)\)\s*(?:ENGINE|;)/gi;
     for (const match of src.matchAll(regex)) {
@@ -452,7 +657,7 @@ function parseSqlTables(beDir: string, repoRoot: string): { tables: DatabaseEnti
         name: tableName,
         domain: inferSqlDomain(tableName),
         sourceSystem: 'yantra_care_mysql',
-        description: `MySQL table ${tableName} defined in ${rel}`,
+        description: `MySQL table ${tableName}`,
         columns,
         indexes,
         relationships,
@@ -465,7 +670,8 @@ function parseSqlTables(beDir: string, repoRoot: string): { tables: DatabaseEnti
             repo: 'yantra-care',
             file: rel,
             symbol: tableName,
-            description: `Table schema definition for ${tableName}`,
+            provenanceState,
+            description: `DDL schema definition for ${tableName}`,
           },
         ],
         visibility: 'public',
@@ -476,10 +682,15 @@ function parseSqlTables(beDir: string, repoRoot: string): { tables: DatabaseEnti
   return { tables: [...tableMap.values()], sqlFileCount };
 }
 
-function parsePrismaModels(prismaPath: string, repoRoot: string): DatabaseEntity[] {
+function parsePrismaModels(
+  prismaPath: string,
+  repoRoot: string,
+  modifiedRelPaths: Set<string>
+): DatabaseEntity[] {
   if (!fs.existsSync(prismaPath)) return [];
   const src = fs.readFileSync(prismaPath, 'utf8');
   const rel = path.relative(repoRoot, prismaPath).replace(/\\/g, '/');
+  const provenanceState = modifiedRelPaths.has(rel) ? 'modified_local' : 'committed';
   const entities: DatabaseEntity[] = [];
 
   const modelRegex = /model\s+(\w+)\s*\{([\s\S]*?)\n\}/g;
@@ -539,7 +750,9 @@ function parsePrismaModels(prismaPath: string, repoRoot: string): DatabaseEntity
       columns,
       indexes,
       relationships,
-      relatedServices: ['InventoryService', 'AccountingEngine', 'MarketplaceOrderService'],
+      relatedServices: modelName.includes('marketplace')
+        ? ['MarketplaceOrderService']
+        : ['InventoryService', 'AccountingEngine'],
       relatedEndpoints: [],
       migrationFile: rel,
       status: 'verified_implemented',
@@ -548,6 +761,7 @@ function parsePrismaModels(prismaPath: string, repoRoot: string): DatabaseEntity
           repo: 'yantra-erp',
           file: rel,
           symbol: `model ${modelName}`,
+          provenanceState,
           description: `Prisma schema model ${modelName}`,
         },
       ],
@@ -558,10 +772,15 @@ function parsePrismaModels(prismaPath: string, repoRoot: string): DatabaseEntity
   return entities;
 }
 
-function parseSocketEvents(socketPath: string, repoRoot: string): RealtimeEvent[] {
+function parseSocketEvents(
+  socketPath: string,
+  repoRoot: string,
+  modifiedRelPaths: Set<string>
+): RealtimeEvent[] {
   if (!fs.existsSync(socketPath)) return [];
   const src = fs.readFileSync(socketPath, 'utf8');
   const rel = path.relative(repoRoot, socketPath).replace(/\\/g, '/');
+  const provenanceState = modifiedRelPaths.has(rel) ? 'modified_local' : 'committed';
   const events: RealtimeEvent[] = [];
   const seen = new Set<string>();
 
@@ -587,8 +806,10 @@ function parseSocketEvents(socketPath: string, repoRoot: string): RealtimeEvent[
         direction: dir,
         publisher: dir === 'client_to_server' ? 'Flutter / Web Client' : 'Yantra Care API (Socket.IO)',
         subscriber: dir === 'client_to_server' ? 'Yantra Care API (Socket.IO)' : 'Authorized Room Subscribers',
-        payloadShape: '{ bookingId | userId | techId | location | status }',
-        authBoundary: 'JWT handshake + Redis revocation check + room ownership query',
+        payloadShape: eventName === 'updateLocation' || eventName === 'techLocationUpdate'
+          ? '{ bookingId, lat, lng }'
+          : 'Room / Session Event Payload',
+        authBoundary: 'JWT handshake + Redis revocation check + MySQL room membership query',
         trigger: `Socket.IO ${prop}('${eventName}')`,
         destinationApp: dir === 'client_to_server' ? 'yantra_api' : 'customer_app / technician_app / web_admin',
         dbUpdates: eventName.includes('Location') ? ['technicians.current_lat / current_lng'] : [],
@@ -601,6 +822,7 @@ function parseSocketEvents(socketPath: string, repoRoot: string): RealtimeEvent[
             file: rel,
             symbol: eventName,
             lineRange: node.loc ? `L${node.loc.start.line}-L${node.loc.end.line}` : undefined,
+            provenanceState,
           },
         ],
         visibility: 'public',
@@ -615,28 +837,52 @@ function parseSocketEvents(socketPath: string, repoRoot: string): RealtimeEvent[
 
 export function scanRepositories(config: AtlasConfig): ScanResult {
   const warnings: string[] = [];
-  const repos: RepositoryMetadata[] = [];
-
   const ycarePath = config.repositories['yantra-care'];
   const custPath = config.repositories['yantra-care-flutter'];
   const techPath = config.repositories['yantra-tech-flutter'];
   const erpPath = config.repositories['yantra-erp'];
 
   for (const [k, p] of Object.entries(config.repositories)) {
-    if (!fs.existsSync(p)) warnings.push(`Repository path not found: ${k} -> ${p}`);
+    if (!fs.existsSync(p)) warnings.push(`Repository path not found: ${k}`);
   }
 
-  repos.push(
-    readGitMeta(ycarePath, 'yantra-care', 'Yantra Care (Web, Admin, TEMS, Backend API & Worker)', 'Main website, Admin panel, TEMS, Node.js Express API, Socket.IO & background worker', ['React 18', 'TypeScript', 'Node.js', 'Express', 'MySQL', 'Redis', 'Socket.IO', 'PM2']),
-    readGitMeta(custPath, 'yantra-care-flutter', 'Yantra Care Customer App', 'Cross-platform customer mobile & web application', ['Flutter', 'Dart', 'Riverpod', 'GoRouter', 'Dio', 'Razorpay', 'Firebase FCM']),
-    readGitMeta(techPath, 'yantra-tech-flutter', 'Yantra Pro Technician App', 'Field technician job, inspection, offline outbox, engineering suite & parts store app', ['Flutter', 'Dart', 'Riverpod', 'Hive Offline Outbox', 'Socket.IO', 'Firebase FCM']),
-    readGitMeta(erpPath, 'yantra-erp', 'Yantra ERP', 'Shopkeeper inventory, accounting, POS, marketplace listings & cloud tunnel client', ['Electron', 'React 19', 'TypeScript', 'Express', 'Prisma', 'MySQL', 'WSS Tunnel'])
+  const ycareGit = readGitMeta(
+    ycarePath,
+    'yantra-care',
+    'Yantra Care (Web, Admin, TEMS, Backend API & Worker)',
+    'Main website, Admin panel, TEMS, Node.js Express API, Socket.IO & background worker',
+    ['React 18', 'TypeScript', 'Node.js', 'Express', 'MySQL', 'Redis', 'Socket.IO', 'PM2']
+  );
+  const custGit = readGitMeta(
+    custPath,
+    'yantra-care-flutter',
+    'Yantra Care Customer App',
+    'Cross-platform customer mobile & web application',
+    ['Flutter', 'Dart', 'Riverpod', 'GoRouter', 'Dio', 'Razorpay', 'Firebase FCM']
+  );
+  const techGit = readGitMeta(
+    techPath,
+    'yantra-tech-flutter',
+    'Yantra Pro Technician App',
+    'Field technician job, inspection, offline outbox, engineering suite & parts store app',
+    ['Flutter', 'Dart', 'Riverpod', 'Hive Offline Outbox', 'Socket.IO', 'Firebase FCM']
+  );
+  const erpGit = readGitMeta(
+    erpPath,
+    'yantra-erp',
+    'Yantra ERP',
+    'Shopkeeper inventory, accounting, POS, marketplace listings & cloud tunnel client',
+    ['Electron', 'React 19', 'TypeScript', 'Express', 'Prisma', 'MySQL', 'WSS Tunnel']
   );
 
-  // Scan Backend Routes with Acorn AST
+  const repos = [ycareGit.meta, custGit.meta, techGit.meta, erpGit.meta];
+
+  const custClientPaths = scanFlutterClientPaths(custPath);
+  const techClientPaths = scanFlutterClientPaths(techPath);
+
   const beDir = path.join(ycarePath, 'backend');
-  const prefixMap = extractRouteMountPrefixes(path.join(beDir, 'routes', 'index.js'));
-  prefixMap.set('adminApiRoutes.js', '/admin/api');
+  const mountMap = extractRouteMounts(path.join(beDir, 'routes', 'index.js'));
+  mountMap.set('adminApiRoutes.js', { prefixes: ['/admin/api'], middlewares: ['requireAdminAuth'], roles: ['admin'] });
 
   const routeFiles = walkFiles(path.join(beDir, 'routes'), /\.js$/).concat(
     walkFiles(path.join(beDir, 'admin', 'routes'), /\.js$/)
@@ -649,8 +895,20 @@ export function scanRepositories(config: AtlasConfig): ScanResult {
   for (const rf of routeFiles) {
     const base = path.basename(rf);
     if (base === 'index.js') continue;
-    const prefix = prefixMap.get(base) || `/api/${inferModuleFromFile(base)}`;
-    const { endpoints, parsedOk } = scanExpressRoutesAst(rf, ycarePath, prefix, 'yantra_api');
+    const mountInfo = mountMap.get(base) || {
+      prefixes: [`/api/${inferModuleFromFile(base)}`],
+      middlewares: [],
+      roles: [],
+    };
+    const { endpoints, parsedOk } = scanExpressRoutesAst(
+      rf,
+      ycarePath,
+      mountInfo,
+      'yantra_api',
+      ycareGit.modifiedRelPaths,
+      custClientPaths,
+      techClientPaths
+    );
     if (parsedOk) jsAstParsedFiles++;
     for (const ep of endpoints) {
       if (!seenEndpointIds.has(ep.id)) {
@@ -660,8 +918,7 @@ export function scanRepositories(config: AtlasConfig): ScanResult {
     }
   }
 
-  // Scan ERP Endpoints
-  const erpEndpoints = scanErpRoutesTs(path.join(erpPath, 'src', 'backend', 'server.ts'), erpPath);
+  const erpEndpoints = scanErpRoutesTs(path.join(erpPath, 'src', 'backend', 'server.ts'), erpPath, erpGit.modifiedRelPaths);
   for (const ep of erpEndpoints) {
     if (!seenEndpointIds.has(ep.id)) {
       seenEndpointIds.add(ep.id);
@@ -669,25 +926,14 @@ export function scanRepositories(config: AtlasConfig): ScanResult {
     }
   }
 
-  // Scan SQL + Prisma
-  const { tables: mysqlTables, sqlFileCount } = parseSqlTables(beDir, ycarePath);
-  const prismaTables = parsePrismaModels(path.join(erpPath, 'prisma', 'schema.prisma'), erpPath);
+  const { tables: mysqlTables, sqlFileCount } = parseSqlTables(beDir, ycarePath, ycareGit.modifiedRelPaths);
+  const prismaTables = parsePrismaModels(path.join(erpPath, 'prisma', 'schema.prisma'), erpPath, erpGit.modifiedRelPaths);
   const discoveredTables = [...mysqlTables, ...prismaTables];
 
-  // Scan Socket.IO
-  const discoveredEvents = parseSocketEvents(path.join(beDir, 'socket.js'), ycarePath);
+  const discoveredEvents = parseSocketEvents(path.join(beDir, 'socket.js'), ycarePath, ycareGit.modifiedRelPaths);
 
-  // Scan Flutter Dart summaries
   const custDart = walkFiles(path.join(custPath, 'lib'), /\.dart$/);
   const techDart = walkFiles(path.join(techPath, 'lib'), /\.dart$/);
-
-  const custScreens = custDart.filter((f) => f.includes('screen')).map((f) => path.basename(f));
-  const custProviders = custDart.filter((f) => f.includes('provider')).map((f) => path.basename(f));
-  const custServices = custDart.filter((f) => f.includes('service')).map((f) => path.basename(f));
-
-  const techScreens = techDart.filter((f) => f.includes('screen')).map((f) => path.basename(f));
-  const techProviders = techDart.filter((f) => f.includes('provider')).map((f) => path.basename(f));
-  const techServices = techDart.filter((f) => f.includes('service')).map((f) => path.basename(f));
 
   return {
     generatedAt: new Date().toISOString(),
@@ -695,17 +941,8 @@ export function scanRepositories(config: AtlasConfig): ScanResult {
     discoveredEndpoints,
     discoveredTables,
     discoveredEvents,
-    flutterCustomerSummary: {
-      screens: custScreens,
-      providers: custProviders,
-      services: custServices,
-      routes: [],
-    },
-    flutterTechSummary: {
-      screens: techScreens,
-      providers: techProviders,
-      services: techServices,
-    },
+    flutterCustomerRoutes: [...custClientPaths].sort(),
+    flutterTechRoutes: [...techClientPaths].sort(),
     stats: {
       totalFilesScanned: repos.reduce((acc, r) => acc + r.fileCount, 0),
       jsAstParsedFiles,
@@ -713,6 +950,7 @@ export function scanRepositories(config: AtlasConfig): ScanResult {
       prismaModelsParsed: prismaTables.length,
       dartFilesParsed: custDart.length + techDart.length,
       endpointsDiscovered: discoveredEndpoints.length,
+      publicEndpointsAllowlisted: discoveredEndpoints.filter((e) => e.visibility === 'public').length,
       tablesDiscovered: discoveredTables.length,
       eventsDiscovered: discoveredEvents.length,
     },

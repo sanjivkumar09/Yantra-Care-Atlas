@@ -1,7 +1,7 @@
 [
   {
     "id": "snap-113d6733b-e516d30e7-2eb8f029a-0a32b29bf",
-    "generatedAt": "2026-12-03T08:03:58.418Z",
+    "generatedAt": "2026-12-03T08:21:27.642Z",
     "repositories": [
       {
         "id": "yantra-care",
@@ -35,7 +35,7 @@
     "counts": {
       "nodes": 57,
       "edges": 45,
-      "endpoints": 728,
+      "endpoints": 55,
       "tables": 130,
       "events": 17,
       "workflows": 26,
@@ -49,6 +49,7 @@
         "prismaModelsParsed": 42,
         "dartFilesParsed": 417,
         "endpointsDiscovered": 739,
+        "publicEndpointsAllowlisted": 55,
         "tablesDiscovered": 123,
         "eventsDiscovered": 12
       }

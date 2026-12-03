@@ -61,6 +61,7 @@ export const SourceReferenceSchema = z.object({
   symbol: z.string().optional(),
   lineRange: z.string().optional(),
   commitHash: z.string().optional(),
+  provenanceState: z.enum(['committed', 'modified_local', 'untracked']).optional(),
   description: z.string().optional(),
 });
 
@@ -77,8 +78,9 @@ export const ArchitectureNodeSchema = z.object({
   category: ComponentCategorySchema,
   app: z.string().min(1),
   layer: ArchitectureLayerSchema,
-  zoomLevel: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  zoomLevel: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   parentId: z.string().optional(),
+  isGroup: z.boolean().optional(),
   shortDescription: z.string().min(1),
   detailedDescription: z.string().min(1),
   responsibilities: z.array(z.string()),
@@ -127,11 +129,13 @@ export const ApiEndpointSchema = z.object({
   id: z.string().min(1),
   method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: z.string().min(1),
+  mountPrefixes: z.array(z.string()).optional(),
   module: z.string().min(1),
   app: z.enum(['yantra_api', 'yantra_erp']),
   description: z.string().min(1),
-  authRequired: z.boolean(),
+  authRequired: z.union([z.boolean(), z.literal('unknown')]),
   authorizationRoles: z.array(z.string()),
+  middlewareChain: z.array(z.string()).optional(),
   controller: z.string().min(1),
   relatedServices: z.array(z.string()),
   validationSchema: z.string().optional(),
@@ -269,6 +273,7 @@ export const BusinessWorkflowSchema = z.object({
   sequenceMermaid: z.string().min(1),
   status: ImplementationStatusSchema,
   sourceRefs: z.array(SourceReferenceSchema),
+  visibility: PublicVisibilitySchema.optional(),
 });
 
 export const FailureScenarioSchema = z.object({
@@ -287,6 +292,7 @@ export const FailureScenarioSchema = z.object({
   recoveryProcedures: z.array(z.object({ text: z.string(), verified: z.boolean() })),
   dataConsistencyImplications: z.string().min(1),
   monitoringChecks: z.array(z.string()),
+  visibility: PublicVisibilitySchema.optional(),
 });
 
 export const SecurityBoundarySchema = z.object({
@@ -311,6 +317,7 @@ export const DeploymentStageSchema = z.object({
   failureBehavior: z.string().min(1),
   rollbackLimitation: z.string().optional(),
   sourceRef: z.string().optional(),
+  visibility: PublicVisibilitySchema.optional(),
 });
 
 export const PresentationSceneSchema = z.object({
@@ -323,6 +330,7 @@ export const PresentationSceneSchema = z.object({
   routeTarget: z.string().min(1),
   speakerNotes: z.string().min(1),
   keyTakeaways: z.array(z.string()),
+  visibility: PublicVisibilitySchema.optional(),
 });
 
 export const RepositoryMetadataSchema = z.object({
@@ -331,7 +339,10 @@ export const RepositoryMetadataSchema = z.object({
   role: z.string().min(1),
   techStack: z.array(z.string()),
   commitHash: z.string().min(1),
+  fullCommitHash: z.string().optional(),
   branch: z.string().min(1),
+  dirty: z.boolean().optional(),
+  modifiedFilesCount: z.number().int().nonnegative().optional(),
   lastCommitMessage: z.string().optional(),
   fileCount: z.number().int().nonnegative(),
   verifiedDate: z.string().min(1),

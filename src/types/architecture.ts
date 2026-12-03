@@ -56,6 +56,7 @@ export interface SourceReference {
   symbol?: string;
   lineRange?: string;
   commitHash?: string;
+  provenanceState?: 'committed' | 'modified_local' | 'untracked';
   description?: string;
 }
 
@@ -72,8 +73,9 @@ export interface ArchitectureNode {
   category: ComponentCategory;
   app: string;
   layer: ArchitectureLayer;
-  zoomLevel: 1 | 2 | 3;
+  zoomLevel: 1 | 2 | 3 | 4;
   parentId?: string;
+  isGroup?: boolean;
   shortDescription: string;
   detailedDescription: string;
   responsibilities: string[];
@@ -120,11 +122,13 @@ export interface ApiEndpoint {
   id: string;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
+  mountPrefixes?: string[];
   module: string;
   app: 'yantra_api' | 'yantra_erp';
   description: string;
-  authRequired: boolean;
+  authRequired: boolean | 'unknown';
   authorizationRoles: string[];
+  middlewareChain?: string[];
   controller: string;
   relatedServices: string[];
   validationSchema?: string;
@@ -258,6 +262,7 @@ export interface BusinessWorkflow {
   sequenceMermaid: string;
   status: ImplementationStatus;
   sourceRefs: SourceReference[];
+  visibility?: PublicVisibility;
 }
 
 export interface FailureScenario {
@@ -276,6 +281,7 @@ export interface FailureScenario {
   recoveryProcedures: { text: string; verified: boolean }[];
   dataConsistencyImplications: string;
   monitoringChecks: string[];
+  visibility?: PublicVisibility;
 }
 
 export interface SecurityBoundary {
@@ -300,6 +306,7 @@ export interface DeploymentStage {
   failureBehavior: string;
   rollbackLimitation?: string;
   sourceRef?: string;
+  visibility?: PublicVisibility;
 }
 
 export interface PresentationScene {
@@ -312,6 +319,7 @@ export interface PresentationScene {
   routeTarget: string;
   speakerNotes: string;
   keyTakeaways: string[];
+  visibility?: PublicVisibility;
 }
 
 export interface RepositoryMetadata {
@@ -320,7 +328,10 @@ export interface RepositoryMetadata {
   role: string;
   techStack: string[];
   commitHash: string;
+  fullCommitHash?: string;
   branch: string;
+  dirty?: boolean;
+  modifiedFilesCount?: number;
   lastCommitMessage?: string;
   fileCount: number;
   verifiedDate: string;

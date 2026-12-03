@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T08:03:58.418Z",
+  "generatedAt": "2026-12-03T08:21:27.642Z",
   "edition": "public",
   "repositories": [
     {
@@ -17,8 +17,10 @@
         "PM2"
       ],
       "commitHash": "113d6733b",
+      "fullCommitHash": "113d6733b77b200dd5e893101106b7d9c0056a51",
       "branch": "main",
-      "lastCommitMessage": "fix(admin): remove duplicate sub-tabs from Payments & Revenue view",
+      "dirty": true,
+      "modifiedFilesCount": 7,
       "fileCount": 479,
       "verifiedDate": "2026-12-03"
     },
@@ -36,8 +38,10 @@
         "Firebase FCM"
       ],
       "commitHash": "e516d30e7",
+      "fullCommitHash": "e516d30e7c7ebf7e7e4cbc73283bad038be9be49",
       "branch": "main",
-      "lastCommitMessage": "chore(version): bump version to 1.0.43+44",
+      "dirty": false,
+      "modifiedFilesCount": 0,
       "fileCount": 244,
       "verifiedDate": "2026-12-03"
     },
@@ -54,8 +58,10 @@
         "Firebase FCM"
       ],
       "commitHash": "2eb8f029a",
+      "fullCommitHash": "2eb8f029aa4d2220de86698cc8697ad54464ee85",
       "branch": "main",
-      "lastCommitMessage": "chore(release): bump version to 1.4.2+24 and prepare AAB",
+      "dirty": false,
+      "modifiedFilesCount": 0,
       "fileCount": 257,
       "verifiedDate": "2026-12-03"
     },
@@ -73,8 +79,10 @@
         "WSS Tunnel"
       ],
       "commitHash": "0a32b29bf",
+      "fullCommitHash": "0a32b29bf5ae8d1c0f71a227cb07f2a78e593951",
       "branch": "main",
-      "lastCommitMessage": "fix(electron): implement coordinated startup controller, renderer handshake and splash lifecycle",
+      "dirty": false,
+      "modifiedFilesCount": 0,
       "fileCount": 81,
       "verifiedDate": "2026-12-03"
     }
@@ -82,7 +90,7 @@
   "stats": {
     "nodes": 57,
     "edges": 45,
-    "endpoints": 728,
+    "endpoints": 55,
     "tables": 130,
     "events": 17,
     "workflows": 26,
@@ -96,6 +104,7 @@
       "prismaModelsParsed": 42,
       "dartFilesParsed": 417,
       "endpointsDiscovered": 739,
+      "publicEndpointsAllowlisted": 55,
       "tablesDiscovered": 123,
       "eventsDiscovered": 12
     }

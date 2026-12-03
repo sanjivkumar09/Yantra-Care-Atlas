@@ -1,9 +1,9 @@
 {
   "repositories": {
-    "yantra-care": "C:/Users/YourUser/Desktop/startup/yantra care",
-    "yantra-care-flutter": "C:/Users/YourUser/Desktop/yantra_care_flutter",
-    "yantra-tech-flutter": "C:/Users/YourUser/Desktop/yantra technecian",
-    "yantra-erp": "C:/Users/YourUser/Desktop/Yantra ERP"
+    "yantra-care": "<LOCAL_REPOS_DIR>/startup/yantra care",
+    "yantra-care-flutter": "<LOCAL_REPOS_DIR>/yantra_care_flutter",
+    "yantra-tech-flutter": "<LOCAL_REPOS_DIR>/yantra technecian",
+    "yantra-erp": "<LOCAL_REPOS_DIR>/Yantra ERP"
   },
   "excludePatterns": [
     "node_modules",
