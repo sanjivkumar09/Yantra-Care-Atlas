@@ -1,0 +1,51 @@
+{
+  "name": "yantra-care-atlas",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Yantra Care Atlas — Interactive technical architecture, business workflow, API, database, and operations explorer for the Yantra Care ecosystem.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:local": "cross-env VITE_ATLAS_EDITION=local vite",
+    "build": "npm run build:public",
+    "build:public": "cross-env VITE_ATLAS_EDITION=public tsc -b && cross-env VITE_ATLAS_EDITION=public vite build && npm run privacy:check",
+    "build:local": "cross-env VITE_ATLAS_EDITION=local tsc -b && cross-env VITE_ATLAS_EDITION=local vite build --base=./",
+    "preview": "vite preview --base=/Yantra-Care-Atlas/",
+    "typecheck": "tsc -b --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "atlas:scan": "npx tsx tools/cli.ts scan",
+    "atlas:validate": "npx tsx tools/cli.ts validate",
+    "atlas:generate": "npx tsx tools/cli.ts generate",
+    "atlas:diff": "npx tsx tools/cli.ts diff",
+    "privacy:check": "npx tsx tools/validators/privacyCheck.ts"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.6.0",
+    "elkjs": "^0.10.0",
+    "framer-motion": "^12.6.3",
+    "html-to-image": "^1.11.13",
+    "lucide-react": "^0.487.0",
+    "mermaid": "^11.6.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.5.0",
+    "zod": "^3.24.2",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "acorn": "^8.14.1",
+    "cross-env": "^7.0.3",
+    "tailwindcss": "^4.1.4",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.2"
+  }
+}

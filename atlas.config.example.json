@@ -1,0 +1,21 @@
+{
+  "repositories": {
+    "yantra-care": "C:/Users/YourUser/Desktop/startup/yantra care",
+    "yantra-care-flutter": "C:/Users/YourUser/Desktop/yantra_care_flutter",
+    "yantra-tech-flutter": "C:/Users/YourUser/Desktop/yantra technecian",
+    "yantra-erp": "C:/Users/YourUser/Desktop/Yantra ERP"
+  },
+  "excludePatterns": [
+    "node_modules",
+    ".git",
+    "build",
+    "dist",
+    "dist-electron",
+    ".dart_tool",
+    ".env",
+    "keystore",
+    "uploads",
+    "backups",
+    "logs"
+  ]
+}

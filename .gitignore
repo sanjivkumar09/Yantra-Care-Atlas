@@ -1,0 +1,23 @@
+# Dependencies & Build
+node_modules/
+dist/
+dist-local/
+.vite/
+coverage/
+playwright-report/
+test-results/
+
+# Private / Local Developer Edition Artifacts (NEVER COMMIT)
+atlas.config.json
+data/private/
+*.local.json
+*.local.ts
+.env
+.env.*
+!.env.example
+
+# OS / Editor / TS
+.DS_Store
+Thumbs.db
+*.log
+*.tsbuildinfo

@@ -1,0 +1,114 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { AtlasSnapshotSchema } from '../../src/schemas/architecture';
+import {
+  computeUpstreamDownstream,
+  filterArchitectureGraph,
+  resolveEffectiveZoomTier,
+} from '../../src/lib/graphUtils';
+import { searchAtlas } from '../../src/lib/search';
+import {
+  buildMarkdownDocumentation,
+  buildStandaloneOfflineHtml,
+  buildVectorDiagramSvg,
+} from '../../src/lib/exporters';
+import { diffSnapshots } from '../../tools/cli';
+import type { AtlasSnapshot } from '../../src/types/architecture';
+
+const publicSnapshot = JSON.parse(
+  fs.readFileSync(path.resolve(process.cwd(), 'data/public/atlas.public.json'), 'utf8')
+) as AtlasSnapshot;
+
+describe('Yantra Care Atlas Knowledge Model & Explorers', () => {
+  it('validates the generated public snapshot against AtlasSnapshotSchema', () => {
+    const parsed = AtlasSnapshotSchema.safeParse(publicSnapshot);
+    expect(parsed.success).toBe(true);
+    expect(publicSnapshot.edition).toBe('public');
+    expect(publicSnapshot.workflows.length).toBe(26);
+    expect(publicSnapshot.failureScenarios.length).toBe(13);
+    expect(publicSnapshot.presentationScenes.length).toBe(12);
+  });
+
+  it('verifies referential integrity of all edges and workflows', () => {
+    const nodeIds = new Set(publicSnapshot.nodes.map((n) => n.id));
+    for (const edge of publicSnapshot.edges) {
+      expect(nodeIds.has(edge.source)).toBe(true);
+      expect(nodeIds.has(edge.target)).toBe(true);
+    }
+    for (const wf of publicSnapshot.workflows) {
+      expect(wf.steps.length).toBeGreaterThan(0);
+      for (const s of wf.steps) {
+        expect(nodeIds.has(s.fromNodeId)).toBe(true);
+        expect(nodeIds.has(s.toNodeId)).toBe(true);
+      }
+    }
+  });
+
+  it('computes upstream and downstream dependency tracing correctly', () => {
+    const trace = computeUpstreamDownstream('api-core', publicSnapshot.edges);
+    expect(trace.upstream.has('infra-nginx')).toBe(true);
+    expect(trace.downstream.has('db-mysql-primary')).toBe(true);
+    expect(trace.connectedEdges.size).toBeGreaterThan(0);
+  });
+
+  it('filters graph by semantic zoom, layers, and focus mode', () => {
+    expect(resolveEffectiveZoomTier('auto', 0.4)).toBe(1);
+    expect(resolveEffectiveZoomTier('auto', 0.8)).toBe(2);
+    expect(resolveEffectiveZoomTier('auto', 1.3)).toBe(3);
+
+    const l1Only = filterArchitectureGraph({
+      nodes: publicSnapshot.nodes,
+      edges: publicSnapshot.edges,
+      activeLayers: ['customer', 'backend', 'data'],
+      activeCategories: [...new Set(publicSnapshot.nodes.map((n) => n.category))],
+      activeConfidences: ['high', 'medium', 'low'],
+      activeStatuses: ['verified_implemented', 'partially_implemented', 'inferred'],
+      effectiveZoomTier: 1,
+      collapsedGroupIds: [],
+      focusNodeId: null,
+      focusMode: false,
+    });
+    expect(l1Only.nodes.every((n) => n.zoomLevel === 1)).toBe(true);
+    expect(l1Only.nodes.every((n) => ['customer', 'backend', 'data'].includes(n.layer))).toBe(true);
+  });
+
+  it('performs fuzzy global search across nodes, APIs, tables, and workflows', () => {
+    const res = searchAtlas(publicSnapshot, 'TunnelBroker');
+    expect(res.some((r) => r.group === 'Components' && r.nodeId === 'svc-tunnel-broker')).toBe(true);
+
+    const apiRes = searchAtlas(publicSnapshot, '/bookings');
+    expect(apiRes.some((r) => r.group === 'APIs')).toBe(true);
+  });
+
+  it('generates SVG, Markdown, and offline HTML exports cleanly', () => {
+    const svg = buildVectorDiagramSvg(publicSnapshot.nodes.slice(0, 4), publicSnapshot.edges, {
+      title: 'Test Export',
+      transparentBg: true,
+    });
+    expect(svg).toContain('<svg');
+    expect(svg).not.toContain('fill="#0B0F14"');
+
+    const md = buildMarkdownDocumentation(
+      publicSnapshot,
+      'Test Scope',
+      publicSnapshot.nodes.slice(0, 3),
+      publicSnapshot.edges.slice(0, 3)
+    );
+    expect(md).toContain('# Yantra Care Atlas — Test Scope');
+
+    const html = buildStandaloneOfflineHtml(publicSnapshot, 'Test Offline', svg);
+    expect(html).toContain('<!DOCTYPE html>');
+    expect(html).toContain('Offline Export');
+  });
+
+  it('computes snapshot diffs cleanly', () => {
+    const modified: AtlasSnapshot = {
+      ...publicSnapshot,
+      nodes: publicSnapshot.nodes.slice(1),
+    };
+    const diff = diffSnapshots(modified, publicSnapshot);
+    expect(diff.addedNodes).toEqual([publicSnapshot.nodes[0].id]);
+    expect(diff.removedNodes).toEqual([]);
+  });
+});

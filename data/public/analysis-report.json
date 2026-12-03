@@ -1,0 +1,103 @@
+{
+  "generatedAt": "2026-12-03T08:03:58.418Z",
+  "edition": "public",
+  "repositories": [
+    {
+      "id": "yantra-care",
+      "name": "Yantra Care (Web, Admin, TEMS, Backend API & Worker)",
+      "role": "Main website, Admin panel, TEMS, Node.js Express API, Socket.IO & background worker",
+      "techStack": [
+        "React 18",
+        "TypeScript",
+        "Node.js",
+        "Express",
+        "MySQL",
+        "Redis",
+        "Socket.IO",
+        "PM2"
+      ],
+      "commitHash": "113d6733b",
+      "branch": "main",
+      "lastCommitMessage": "fix(admin): remove duplicate sub-tabs from Payments & Revenue view",
+      "fileCount": 479,
+      "verifiedDate": "2026-12-03"
+    },
+    {
+      "id": "yantra-care-flutter",
+      "name": "Yantra Care Customer App",
+      "role": "Cross-platform customer mobile & web application",
+      "techStack": [
+        "Flutter",
+        "Dart",
+        "Riverpod",
+        "GoRouter",
+        "Dio",
+        "Razorpay",
+        "Firebase FCM"
+      ],
+      "commitHash": "e516d30e7",
+      "branch": "main",
+      "lastCommitMessage": "chore(version): bump version to 1.0.43+44",
+      "fileCount": 244,
+      "verifiedDate": "2026-12-03"
+    },
+    {
+      "id": "yantra-tech-flutter",
+      "name": "Yantra Pro Technician App",
+      "role": "Field technician job, inspection, offline outbox, engineering suite & parts store app",
+      "techStack": [
+        "Flutter",
+        "Dart",
+        "Riverpod",
+        "Hive Offline Outbox",
+        "Socket.IO",
+        "Firebase FCM"
+      ],
+      "commitHash": "2eb8f029a",
+      "branch": "main",
+      "lastCommitMessage": "chore(release): bump version to 1.4.2+24 and prepare AAB",
+      "fileCount": 257,
+      "verifiedDate": "2026-12-03"
+    },
+    {
+      "id": "yantra-erp",
+      "name": "Yantra ERP",
+      "role": "Shopkeeper inventory, accounting, POS, marketplace listings & cloud tunnel client",
+      "techStack": [
+        "Electron",
+        "React 19",
+        "TypeScript",
+        "Express",
+        "Prisma",
+        "MySQL",
+        "WSS Tunnel"
+      ],
+      "commitHash": "0a32b29bf",
+      "branch": "main",
+      "lastCommitMessage": "fix(electron): implement coordinated startup controller, renderer handshake and splash lifecycle",
+      "fileCount": 81,
+      "verifiedDate": "2026-12-03"
+    }
+  ],
+  "stats": {
+    "nodes": 57,
+    "edges": 45,
+    "endpoints": 728,
+    "tables": 130,
+    "events": 17,
+    "workflows": 26,
+    "failureScenarios": 13,
+    "securityBoundaries": 6,
+    "presentationScenes": 12,
+    "scannerStats": {
+      "totalFilesScanned": 1061,
+      "jsAstParsedFiles": 42,
+      "sqlFilesParsed": 27,
+      "prismaModelsParsed": 42,
+      "dartFilesParsed": 417,
+      "endpointsDiscovered": 739,
+      "tablesDiscovered": 123,
+      "eventsDiscovered": 12
+    }
+  }
+}
