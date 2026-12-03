@@ -16,12 +16,15 @@ import {
   FileText,
   Maximize2,
   Minimize2,
+  Moon,
   Presentation,
+  Sun,
 } from 'lucide-react';
 import { atlasSnapshot } from '../../data/snapshotLoader';
 import { AtlasEdge, type AtlasFlowEdgeData } from '../../graph/edges/AtlasEdge';
 import { AtlasNodeCard, type AtlasFlowNodeData } from '../../graph/nodes/AtlasNodeCard';
 import { computeElkLayout } from '../../lib/elkLayout';
+import { useAtlasStore } from '../../stores/useAtlasStore';
 
 const nodeTypes = { atlasNode: AtlasNodeCard };
 const edgeTypes = { atlasEdge: AtlasEdge };
@@ -107,6 +110,7 @@ function PresentationCanvas({ focusNodeIds }: { focusNodeIds: string[] }) {
 
 export function PresentationStudioPage() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { theme, toggleTheme } = useAtlasStore();
   const [sceneIdx, setSceneIdx] = useState(0);
   const [showNotes, setShowNotes] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
@@ -145,8 +149,12 @@ export function PresentationStudioPage() {
       {/* Presentation Top Bar */}
       <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="bg-white rounded px-2 py-0.5 border border-slate-200 shrink-0">
-            <img src={wordmarkSrc} alt="Yantra Care" className="h-5 object-contain" />
+          <div className="bg-white rounded-md px-2.5 py-1 border border-[var(--border-subtle)] shrink-0 shadow-[var(--shadow-sm)]">
+            <img
+              src={wordmarkSrc}
+              alt="Yantra Care official wordmark"
+              className={sceneIdx === 0 || sceneIdx === scenes.length - 1 ? 'h-6 object-contain' : 'h-4.5 object-contain'}
+            />
           </div>
           <div className="min-w-0">
             <div className="text-[11.5px] font-medium text-[var(--yc-blue)] flex items-center gap-1.5">
@@ -159,6 +167,14 @@ export function PresentationStudioPage() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch presentation to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            className="p-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}

@@ -2,6 +2,348 @@ import type { BusinessWorkflow } from '../../src/types/architecture';
 
 export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   {
+    id: 'wf-00-e2e-service-lifecycle',
+    title: '0. Complete Customer Service Journey (End-to-End)',
+    category: 'customer_journey',
+    summary: 'Full verified lifecycle from customer app discovery, district availability & booking fee, admin dispatch, field inspection & optional parts procurement through final payment and invoice.',
+    actors: [
+      'Customer App',
+      'Serviceability & Booking Engine',
+      'Admin / District Manager',
+      'Technician App',
+      'Technician Parts Store',
+      'Payment & Billing Engine',
+      'MySQL',
+      'Razorpay',
+    ],
+    preconditions: ['Customer signed in with verified JWT session and active district serviceability configuration'],
+    steps: [
+      {
+        stepNumber: 1,
+        title: 'Discover Services & Check District Availability',
+        actor: 'Customer App',
+        fromNodeId: 'app-customer-flutter',
+        toNodeId: 'svc-serviceability',
+        action: 'Browse service catalog, consult YANI guidance, and verify pincode/district availability before checkout',
+        dataExchanged: 'Category selection, pincode, active serviceability & inspection fee',
+        protocol: 'HTTPS REST',
+        stateTransition: 'Browsing -> Serviceable',
+        branches: [
+          {
+            condition: 'District or category unavailable',
+            outcome: 'error',
+            description: 'Returns district unavailability notice; booking creation button remains disabled.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra_care_flutter booking & serviceability flow + serviceabilityController',
+      },
+      {
+        stepNumber: 2,
+        title: 'Create Booking & Pay Booking Fee',
+        actor: 'Booking & Payment Engine',
+        fromNodeId: 'svc-booking-engine',
+        toNodeId: 'ext-razorpay',
+        action: 'Server snapshots pricing/fees, creates booking order, and initiates Razorpay checkout if booking fee > 0',
+        dataExchanged: 'Immutable booking pricing snapshot & Razorpay orderId',
+        protocol: 'HTTPS REST + Razorpay',
+        stateTransition: 'Serviceable -> Booking Confirmed',
+        branches: [
+          {
+            condition: 'Payment fails, cancelled, or callback interrupted',
+            outcome: 'retry',
+            description: 'Booking remains pending payment; customer uses Payment Recovery / webhook reconciliation.',
+            verified: true,
+          },
+          {
+            condition: 'Duplicate payment / webhook callback',
+            outcome: 'recovered',
+            description: 'MySQL row locking & idempotency prevent duplicate payment confirmation.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra care/backend/controllers/bookingController.js & paymentController.js',
+      },
+      {
+        stepNumber: 3,
+        title: 'Assign Approved Technician & Notify',
+        actor: 'Admin Console & Notification Service',
+        fromNodeId: 'app-admin-panel',
+        toNodeId: 'app-tech-flutter',
+        action: 'Admin/DM assigns active approved technician in district; backend persists assignment and sends FCM + Socket.IO alert',
+        dataExchanged: 'bookingId, technicianId, booking room join authorization',
+        protocol: 'Admin API + FCM + Socket.IO',
+        stateTransition: 'Confirmed -> Technician Assigned',
+        branches: [
+          {
+            condition: 'Assigned technician unavailable in district',
+            outcome: 'fallback',
+            description: 'Booking stays in unassigned queue or admin reassigns to another approved technician.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra care/backend/controllers/inspectionController.js',
+      },
+      {
+        stepNumber: 4,
+        title: 'Field Visit, Inspection & Diagnosis',
+        actor: 'Technician App',
+        fromNodeId: 'app-tech-flutter',
+        toNodeId: 'svc-booking-engine',
+        action: 'Technician travels, streams optional live location updates, logs appliance diagnosis/photos, and prepares repair estimate',
+        dataExchanged: 'Inspection findings, estimate breakdown, media references',
+        protocol: 'HTTPS REST + Socket.IO',
+        stateTransition: 'Assigned -> Diagnosed / Estimated',
+        branches: [
+          {
+            condition: 'Customer declines repair estimate after inspection',
+            outcome: 'cancel',
+            description: 'Booking transitions to cancelled/inspection-only settlement without repair execution.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra technecian/lib/features/jobs + offline outbox queued on network loss',
+      },
+      {
+        stepNumber: 5,
+        title: 'Optional Spare Parts Procurement',
+        actor: 'Technician Parts Store',
+        fromNodeId: 'mod-tech-store',
+        toNodeId: 'svc-store-commerce',
+        action: 'If replacement parts are required, approved technician checks ERP-synced catalog and places a separate technician-only store order',
+        dataExchanged: 'Parts order items, ERP stock reservation & separate store payment',
+        protocol: 'HTTPS REST + WSS Tunnel',
+        stateTransition: 'Diagnostic Clear -> Parts Sourced (Optional)',
+        branches: [
+          {
+            condition: 'Required spare part out of stock in ERP catalog',
+            outcome: 'fallback',
+            description: 'Store UI blocks checkout for out-of-stock item; job holds or sources outside store.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra care/backend/routes/store.js (approvedTechnician gate)',
+      },
+      {
+        stepNumber: 6,
+        title: 'Service Execution & Admin Bill Finalization',
+        actor: 'Technician App & Admin Engine',
+        fromNodeId: 'app-tech-flutter',
+        toNodeId: 'svc-payment-billing',
+        action: 'Technician marks repair completed; backend finalizes authoritative bill (subtracting pre-paid booking fee) and records platform/technician split',
+        dataExchanged: 'Completion proof, finalized bill total, ledger entries',
+        protocol: 'HTTPS REST + MySQL TX',
+        stateTransition: 'Repaired -> Bill Ready for Final Payment',
+        sourceEvidence: 'yantra care/backend/controllers/billFinalization & bookingCompletion',
+      },
+      {
+        stepNumber: 7,
+        title: 'Final Payment Verification, Invoice & Closure',
+        actor: 'Customer App & Billing Engine',
+        fromNodeId: 'svc-payment-billing',
+        toNodeId: 'db-mysql-primary',
+        action: 'Customer pays remaining balance via Razorpay (or verified cash flow), backend generates immutable invoice & warranty record',
+        dataExchanged: 'Payment signature verification, PDF invoice & warranty state',
+        protocol: 'Razorpay + MySQL + FCM',
+        stateTransition: 'Bill Ready -> Completed & Invoiced',
+        sourceEvidence: 'yantra care/backend/controllers/paymentController.js & invoice generation',
+      },
+    ],
+    alternativeBranches: [
+      {
+        title: 'Booking Cancelled Before Completion',
+        trigger: 'Customer or admin cancels confirmed booking',
+        behavior: 'Cancellation policy checks current stage; releases technician slot and stops dispatch updates.',
+        recovery: 'Refund eligibility handled according to booking fee rules.',
+        verified: true,
+        originStepNumber: 2,
+      },
+      {
+        title: 'Field Offline Outbox Queue & Replay',
+        trigger: 'Technician loses mobile network during inspection/completion',
+        behavior: 'Actions queue locally in Hive OutboxService and replay automatically upon reconnect.',
+        recovery: 'Sequential replay synchronizes job state without duplicate mutations.',
+        verified: true,
+        originStepNumber: 4,
+      },
+    ],
+    sequenceMermaid: `sequenceDiagram
+  participant C as Customer App
+  participant API as Yantra Care API
+  participant Ad as Admin Console
+  participant T as Technician App
+  participant ERP as Yantra ERP (Store)
+  participant RZ as Razorpay
+  C->>API: Check District Serviceability & Create Booking
+  API->>RZ: Booking Fee Order (when > 0)
+  Ad->>API: Assign Approved Technician
+  API-->>T: FCM + Socket.IO Assignment
+  T->>API: Inspection Findings & Estimate
+  opt Spare Parts Needed
+    T->>API: Tech-Only Store Order -> WSS ERP Reserve
+    API->>ERP: Sync Marketplace Reservation
+  end
+  T->>API: Service Completed -> Finalize Bill
+  C->>RZ: Pay Final Balance -> Invoice & Warranty`,
+    stateMachineMermaid: `stateDiagram-v2
+  [*] --> Pending
+  Pending --> Confirmed: Booking Verified
+  Confirmed --> Assigned: Admin Dispatches Tech
+  Assigned --> InProgress: Inspection & Service
+  InProgress --> Cancelled: Customer Rejects Estimate
+  InProgress --> BillReady: Repair Finished
+  BillReady --> Completed: Payment Verified & Invoiced`,
+    status: 'verified_implemented',
+    sourceRefs: [
+      { repo: 'yantra-care', file: 'backend/controllers/bookingController.js' },
+      { repo: 'yantra-care-flutter', file: 'lib/features/booking/' },
+      { repo: 'yantra-technician', file: 'lib/features/jobs/' },
+    ],
+    visibility: 'public',
+  },
+  {
+    id: 'wf-00b-erp-store-commerce',
+    title: 'Complete Technician Store & ERP Commerce Journey',
+    category: 'erp_store',
+    summary: 'End-to-end B2B spare-parts commerce isolation connecting local shopkeeper Yantra ERP inventory, eligibility control, WSS sync, technician checkout, reservation expiry, and fulfillment.',
+    actors: [
+      'Shopkeeper (Yantra ERP)',
+      'ERP CloudConnector',
+      'Core Tunnel & Store Engine',
+      'Approved Technician App',
+      'Payment Engine',
+      'Dedicated Worker',
+    ],
+    preconditions: [
+      'Store paired over HMAC-SHA256 WSS /tunnel/v1',
+      'Customer App users explicitly blocked from Technician Store endpoints',
+    ],
+    steps: [
+      {
+        stepNumber: 1,
+        title: 'Manage ERP Inventory & Enable Technician Sale',
+        actor: 'Yantra ERP & Shopkeeper',
+        fromNodeId: 'erp-inventory',
+        toNodeId: 'erp-marketplace',
+        action: 'Shopkeeper adds parts/stock in local ERP and toggles publish/eligibility for technician-only store distribution',
+        dataExchanged: 'SKU, stock count, unit pricing, eligibility flag',
+        protocol: 'Local Prisma MySQL',
+        stateTransition: 'Internal Stock -> Tech-Eligible SKU',
+        sourceEvidence: 'Yantra ERP src/backend/services/MarketplaceOrderService.ts & item settings',
+      },
+      {
+        stepNumber: 2,
+        title: 'Synchronize Eligible Catalog over WSS Tunnel',
+        actor: 'ERP CloudConnector & TunnelBroker',
+        fromNodeId: 'erp-cloud-connector',
+        toNodeId: 'svc-tunnel-broker',
+        action: 'Cloud sends JSON-RPC catalog.sync request across outbound WSS tunnel; local ERP returns only eligible items',
+        dataExchanged: 'Batched paginated catalog delta & stock snapshot',
+        protocol: 'WSS JSON-RPC + HMAC',
+        stateTransition: 'ERP Updated -> Cloud Catalog Synced',
+        branches: [
+          {
+            condition: 'Shopkeeper ERP machine offline',
+            outcome: 'fallback',
+            description: 'Sync jobs retry with backoff (up to 3 attempts); stale tunnel status surfaced to operators.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra care/backend/services/erpApiClientService.js & tunnelBroker.js',
+      },
+      {
+        stepNumber: 3,
+        title: 'Technician Browses Parts & Initiates Checkout',
+        actor: 'Technician App (Store Module)',
+        fromNodeId: 'mod-tech-store',
+        toNodeId: 'svc-store-commerce',
+        action: 'Approved technician selects parts into cart and submits checkout; non-technician roles rejected with HTTP 403',
+        dataExchanged: 'Cart line items, delivery preference, idempotencyKey',
+        protocol: 'HTTPS REST',
+        stateTransition: 'Cart -> Checkout Pending Reservation',
+        branches: [
+          {
+            condition: 'Stock insufficient at checkout check',
+            outcome: 'error',
+            description: 'Checkout fails immediately before charging payment.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra care/backend/routes/store.js (approvedTechnician middleware)',
+      },
+      {
+        stepNumber: 4,
+        title: 'Reserve ERP Stock (15-Min Hold) & Verify Store Payment',
+        actor: 'Store Commerce & Payment Engine',
+        fromNodeId: 'svc-store-commerce',
+        toNodeId: 'ext-razorpay',
+        action: 'Reserves stock inside local ERP via WSS RPC and initiates Razorpay checkout using encrypted store-specific credentials',
+        dataExchanged: '15-minute stock lock, orderNumber, store payment verification',
+        protocol: 'WSS RPC + Razorpay (Store Creds)',
+        stateTransition: 'Reserved -> Paid & Confirmed',
+        branches: [
+          {
+            condition: 'Payment unpaid after 15-minute reservation window',
+            outcome: 'fallback',
+            description: 'Dedicated yantra-worker reservation-expiry job cancels unpaid hold and restores ERP stock.',
+            verified: true,
+          },
+        ],
+        sourceEvidence: 'yantra care/backend/worker.js reservation expiry & STORE_CREDENTIALS_KEK',
+      },
+      {
+        stepNumber: 5,
+        title: 'Shopkeeper Fulfillment, Delivery & Purchase Invoice',
+        actor: 'Yantra ERP & Technician Store',
+        fromNodeId: 'erp-marketplace',
+        toNodeId: 'mod-tech-store',
+        action: 'ERP commits marketplace order decrement, shopkeeper fulfills/dispatches order, and technician views updated order status & invoice',
+        dataExchanged: 'Fulfillment status transitions, tax invoice & purchase history',
+        protocol: 'WSS Tunnel + HTTPS REST',
+        stateTransition: 'Paid -> Fulfilled & Invoiced',
+        sourceEvidence: 'Yantra ERP MarketplaceOrderService.ts & store order tracking',
+      },
+    ],
+    alternativeBranches: [
+      {
+        title: 'Store Payment Verification Interrupted',
+        trigger: 'Technician closes Razorpay before client confirm fires',
+        behavior: 'Webhook or manual payment recovery verifies capture before expiry.',
+        recovery: 'Once verified before hold expiry, order transitions to confirmed.',
+        verified: true,
+        originStepNumber: 4,
+      },
+    ],
+    sequenceMermaid: `sequenceDiagram
+  participant SK as Shopkeeper (ERP)
+  participant ERP as Yantra ERP Tunnel
+  participant API as Store Engine
+  participant W as Worker (Expiry)
+  participant T as Technician App
+  SK->>ERP: Mark Item Tech-Eligible & Set Stock
+  API->>ERP: WSS JSON-RPC catalog.sync
+  T->>API: Checkout (Approved Tech Only)
+  API->>ERP: Reserve Stock (15-min window)
+  T->>API: Complete Store Payment
+  opt Unpaid > 15m
+    W->>ERP: Release Stale Stock Reservation
+  end
+  SK->>ERP: Fulfill Order -> Status & Invoice in Tech App`,
+    stateMachineMermaid: `stateDiagram-v2
+  [*] --> TechEligible
+  TechEligible --> SyncedCatalog: WSS catalog.sync
+  SyncedCatalog --> Reserved: Tech Checkout Lock
+  Reserved --> ExpiredReleased: Timeout > 15m
+  Reserved --> Confirmed: Store Payment Verified
+  Confirmed --> Fulfilled: ERP Order Complete`,
+    status: 'verified_implemented',
+    sourceRefs: [
+      { repo: 'yantra-erp', file: 'src/backend/services/MarketplaceOrderService.ts' },
+      { repo: 'yantra-care', file: 'backend/routes/store.js' },
+    ],
+    visibility: 'public',
+  },
+  {
     id: 'wf-01-customer-login',
     title: '1. Customer Registration & Login',
     category: 'customer_journey',
@@ -101,6 +443,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Authenticated --> Revoked: Logout or Password Change
   Revoked --> Unauthenticated`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/authRoutes.js' }],
   },
   {
@@ -179,6 +522,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   TriageWithYANI --> BrowsingCatalog: Select Service
   BrowsingCatalog --> ServiceabilityCheck: Proceed to Book`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/yani/yaniEngine.js' }],
   },
   {
@@ -258,6 +602,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   CheckingLocation --> Unserviceable: Inactive / Retired District
   Unserviceable --> DemandLogged: Log Demand`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/serviceabilityService.js' }],
   },
   {
@@ -350,6 +695,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Confirmed --> Assigned: Technician Assigned
   Assigned --> Completed: Repair & Final Bill Paid`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/docs/BILLING_ARCHITECTURE.md' }],
   },
   {
@@ -430,6 +776,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Reassigned --> Assigned
   Assigned --> Inspecting: Tech Starts Inspection`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/inspectionRoutes.js' }],
   },
   {
@@ -510,6 +857,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Submitted --> Approved: Admin Approves
   Submitted --> ReinspectionRequired: Admin Rejects`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/technicianRoutes.js' }],
   },
   {
@@ -579,6 +927,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   RepairInProgress --> BillFinalized: Admin Finalizes Bill
   BillFinalized --> Completed: Payment Verified`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/docs/BILLING_ARCHITECTURE.md' }],
   },
   {
@@ -662,6 +1011,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   CheckoutOpen --> VerifiedPaid: HMAC Valid & Row Locked
   CheckoutOpen --> PendingRecovery: App Closed / Network Drop`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/paymentController.js' }],
   },
   {
@@ -732,6 +1082,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Reconciling --> Paid: Captured at Razorpay
   Reconciling --> RetryCheckout: Failed / Unpaid`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/paymentController.js' }],
   },
   {
@@ -786,6 +1137,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Requested --> Authorized: Valid JWT / doc_download
   Authorized --> Streamed: PDFKit Render Complete`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/utils/pdfService.js' }],
   },
   {
@@ -853,6 +1205,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Open --> InProgress: Admin Reply
   InProgress --> Resolved: Admin Closes Ticket`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/supportRoutes.js' }],
   },
   {
@@ -926,6 +1279,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   PendingReview --> Rejected: TEMS Rejects KYC
   Rejected --> PendingReview: Resubmit Profile/KYC`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/kycRoutes.js' }],
   },
   {
@@ -998,6 +1352,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   ActiveOffline --> Connected: WSS Handshake Valid
   Connected --> ActiveOffline: WS Close -> Drain Queue on Reconnect`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/tunnelBroker.js' }],
   },
   {
@@ -1054,6 +1409,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   InStock --> LowStock: Sales / Marketplace Consumption
   LowStock --> OutOfStock: Available == 0`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-erp', file: 'src/backend/services/inventoryService.ts' }],
   },
   {
@@ -1109,6 +1465,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   InternalOnly --> TechnicianPublished: isPublished = true
   TechnicianPublished --> InternalOnly: Shopkeeper Unpublishes`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-erp', file: 'src/backend/services/MarketplaceOrderService.ts' }],
   },
   {
@@ -1193,6 +1550,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   RETRYING --> RUNNING
   RETRYING --> FAILED: Max Attempts Reached`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/migrations/20261202_store_sync_jobs.sql' }],
   },
   {
@@ -1249,6 +1607,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   FetchingCatalog --> LiveConfirmed: Store Online & Sync <= 15m
   FetchingCatalog --> StaleOrCached: Store Offline or Sync > 60m`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/technicianStoreController.js' }],
   },
   {
@@ -1307,6 +1666,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   OrderPlaced --> PaymentPending: Online Razorpay Selected
   OrderPlaced --> ConfirmedPOD: Pay On Delivery`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/technicianStoreController.js' }],
   },
   {
@@ -1377,6 +1737,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Reserved --> Committed: Payment Verified
   Reserved --> Released: Worker Reservation Expiry Cron`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/jobs/cronJobs.js' }],
   },
   {
@@ -1435,6 +1796,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   PaymentPending --> Paid: HMAC Verified
   PaymentPending --> Failed: Gateway Declined`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/technicianStoreController.js' }],
   },
   {
@@ -1493,6 +1855,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Dispatched --> Delivered
   Placed --> Cancelled`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-erp', file: 'src/modules/MarketplaceOrdersModule.tsx' }],
   },
   {
@@ -1549,6 +1912,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   PersistedInApp --> PushSent: FCM Success
   PersistedInApp --> PushFailed: Stale Token Pruned`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/notificationService.js' }],
   },
   {
@@ -1608,6 +1972,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Syncing --> Synced: HTTP 2xx
   Syncing --> Queued: Network Interrupted`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-tech-flutter', file: 'lib/core/services/outbox_service.dart' }],
   },
   {
@@ -1669,6 +2034,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Ready --> Draining: SIGTERM / SIGINT
   Draining --> Stopped`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'backend/workerRuntime.js' }],
   },
   {
@@ -1740,6 +2106,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   BackupVerified --> Migrated: npm ci + migrations
   Migrated --> Live: /health/ready + Worker Heartbeat OK`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'deploy/deploy.sh' }],
   },
   {
@@ -1801,6 +2168,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   CutoverFailed --> ApiCronFallback: First Deploy Worker Failed
   CutoverFailed --> ManualIntervention: Incompatible Schema`,
     status: 'verified_implemented',
+    visibility: 'public',
     sourceRefs: [{ repo: 'yantra-care', file: 'deploy/deploy.sh' }],
   },
 ];

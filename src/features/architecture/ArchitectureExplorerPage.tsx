@@ -15,6 +15,7 @@ import {
 } from '@xyflow/react';
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronRight,
   Crosshair,
   Eye,
@@ -116,15 +117,18 @@ function ArchitectureCanvasInner() {
     setCurrentViewportZoom,
     activeSubsystemId,
     navHistory,
+    forwardHistory,
     drillIntoSubsystem,
     navigateBack,
+    navigateForward,
     navigateToRoot,
     focusMode,
     setFocusMode,
     showMinimap,
     setShowMinimap,
+    edgeLabelMode,
+    setEdgeLabelMode,
     showEdgeLabels,
-    setShowEdgeLabels,
     layoutDirection,
     setLayoutDirection,
     collapsedGroupIds,
@@ -292,7 +296,8 @@ function ArchitectureCanvasInner() {
       },
       data: {
         archEdge,
-        showLabel: showEdgeLabels,
+        showLabel: edgeLabelMode !== 'hidden',
+        labelMode: edgeLabelMode,
         isHighlighted: false,
         isDimmed: false,
       } satisfies AtlasFlowEdgeData,
@@ -423,7 +428,8 @@ function ArchitectureCanvasInner() {
           data: {
             ...edgeData,
             archEdge,
-            showLabel: showEdgeLabels,
+            showLabel: edgeLabelMode !== 'hidden',
+            labelMode: edgeLabelMode,
             isHighlighted,
             isDimmed,
           } satisfies AtlasFlowEdgeData,
@@ -435,6 +441,7 @@ function ArchitectureCanvasInner() {
     selectedEdgeId,
     selectedNodeIds,
     trace,
+    edgeLabelMode,
     showEdgeLabels,
     collapsedGroupIds,
     isOverviewMode,
@@ -574,6 +581,20 @@ function ArchitectureCanvasInner() {
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
               </button>
+              {forwardHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    shouldFitAfterLayoutRef.current = true;
+                    navigateForward();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] font-medium"
+                  data-testid="breadcrumb-forward-btn"
+                >
+                  Forward
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -876,15 +897,32 @@ function ArchitectureCanvasInner() {
                   </div>
                 </div>
 
-                <label className="flex items-center justify-between cursor-pointer py-1">
-                  <span className="text-[var(--text-secondary)]">Show connection labels</span>
-                  <input
-                    type="checkbox"
-                    checked={showEdgeLabels}
-                    onChange={(e) => setShowEdgeLabels(e.target.checked)}
-                    className="accent-[var(--yc-brand)]"
-                  />
-                </label>
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-[var(--text-secondary)]">Connector Labels</span>
+                  <div className="flex rounded-md border border-[var(--border-subtle)] overflow-hidden">
+                    {(
+                      [
+                        ['business', 'Business'],
+                        ['technical', 'Technical'],
+                        ['hidden', 'Hide'],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setEdgeLabelMode(m)}
+                        data-testid={`label-mode-${m}`}
+                        className={`px-2 py-0.5 text-[11px] ${
+                          edgeLabelMode === m
+                            ? 'bg-[var(--yc-brand)] text-white'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
                 <label className="flex items-center justify-between cursor-pointer py-1">
                   <span className="text-[var(--text-secondary)]">Show minimap</span>

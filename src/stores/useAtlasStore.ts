@@ -19,6 +19,7 @@ export type LegacyInspectorTab =
 export type LayoutDirection = 'RIGHT' | 'DOWN';
 export type DetailLevel = 'overview' | 'modules' | 'technical';
 export type SemanticZoomLevel = 'auto' | 1 | 2 | 3 | 4;
+export type EdgeLabelMode = 'business' | 'technical' | 'hidden';
 
 export interface ViewportSnapshot {
   x: number;
@@ -68,10 +69,12 @@ interface AtlasState {
   currentViewportZoom: number;
   activeSubsystemId: string | null;
   navHistory: NavBreadcrumbEntry[];
+  forwardHistory: NavBreadcrumbEntry[];
   viewportsByKey: Record<string, ViewportSnapshot>;
 
   focusMode: boolean;
   showMinimap: boolean;
+  edgeLabelMode: EdgeLabelMode;
   showEdgeLabels: boolean;
   layoutDirection: LayoutDirection;
   collapsedGroupIds: string[];
@@ -107,11 +110,13 @@ interface AtlasState {
   setCurrentViewportZoom: (z: number) => void;
   drillIntoSubsystem: (subsystemId: string, currentViewport?: ViewportSnapshot) => void;
   navigateBack: () => NavBreadcrumbEntry | null;
+  navigateForward: () => NavBreadcrumbEntry | null;
   navigateToRoot: () => void;
   saveViewportForKey: (key: string, viewport: ViewportSnapshot) => void;
 
   setFocusMode: (v: boolean) => void;
   setShowMinimap: (v: boolean) => void;
+  setEdgeLabelMode: (mode: EdgeLabelMode) => void;
   setShowEdgeLabels: (v: boolean) => void;
   setLayoutDirection: (dir: LayoutDirection) => void;
   toggleGroupCollapsed: (groupId: string) => void;
@@ -185,10 +190,12 @@ export const useAtlasStore = create<AtlasState>()(
       currentViewportZoom: 1,
       activeSubsystemId: null,
       navHistory: [],
+      forwardHistory: [],
       viewportsByKey: {},
 
       focusMode: false,
       showMinimap: false,
+      edgeLabelMode: 'business',
       showEdgeLabels: true,
       layoutDirection: 'RIGHT',
       collapsedGroupIds: [],
@@ -314,6 +321,7 @@ export const useAtlasStore = create<AtlasState>()(
           };
           return {
             navHistory: [...s.navHistory, entry],
+            forwardHistory: [],
             activeSubsystemId: subsystemId,
             collapsedGroupIds: s.collapsedGroupIds.filter((id) => id !== subsystemId),
             selectedNodeId: null,
@@ -326,7 +334,12 @@ export const useAtlasStore = create<AtlasState>()(
         const s = get();
         if (s.navHistory.length === 0) {
           if (s.activeSubsystemId) {
+            const curEntry: NavBreadcrumbEntry = {
+              subsystemId: s.activeSubsystemId,
+              detailLevel: s.detailLevel,
+            };
             set({
+              forwardHistory: [curEntry, ...s.forwardHistory],
               activeSubsystemId: null,
               selectedNodeId: null,
               selectedEdgeId: null,
@@ -337,8 +350,13 @@ export const useAtlasStore = create<AtlasState>()(
           return null;
         }
         const prev = s.navHistory[s.navHistory.length - 1];
+        const curEntry: NavBreadcrumbEntry = {
+          subsystemId: s.activeSubsystemId,
+          detailLevel: s.detailLevel,
+        };
         set({
           navHistory: s.navHistory.slice(0, -1),
+          forwardHistory: [curEntry, ...s.forwardHistory],
           activeSubsystemId: prev.subsystemId,
           detailLevel: prev.detailLevel,
           semanticZoomMode:
@@ -350,10 +368,33 @@ export const useAtlasStore = create<AtlasState>()(
         });
         return prev;
       },
+      navigateForward: () => {
+        const s = get();
+        if (s.forwardHistory.length === 0) return null;
+        const next = s.forwardHistory[0];
+        const curEntry: NavBreadcrumbEntry = {
+          subsystemId: s.activeSubsystemId,
+          detailLevel: s.detailLevel,
+        };
+        set({
+          navHistory: [...s.navHistory, curEntry],
+          forwardHistory: s.forwardHistory.slice(1),
+          activeSubsystemId: next.subsystemId,
+          detailLevel: next.detailLevel,
+          semanticZoomMode:
+            next.detailLevel === 'overview' ? 1 : next.detailLevel === 'modules' ? 2 : 4,
+          selectedNodeId: null,
+          selectedEdgeId: null,
+          selectedNodeIds: [],
+          inspectorOpen: false,
+        });
+        return next;
+      },
       navigateToRoot: () =>
         set({
           activeSubsystemId: null,
           navHistory: [],
+          forwardHistory: [],
           selectedNodeId: null,
           selectedEdgeId: null,
           selectedNodeIds: [],
@@ -366,7 +407,10 @@ export const useAtlasStore = create<AtlasState>()(
 
       setFocusMode: (focusMode) => set({ focusMode }),
       setShowMinimap: (showMinimap) => set({ showMinimap }),
-      setShowEdgeLabels: (showEdgeLabels) => set({ showEdgeLabels }),
+      setEdgeLabelMode: (edgeLabelMode) =>
+        set({ edgeLabelMode, showEdgeLabels: edgeLabelMode !== 'hidden' }),
+      setShowEdgeLabels: (showEdgeLabels) =>
+        set({ showEdgeLabels, edgeLabelMode: showEdgeLabels ? 'business' : 'hidden' }),
       setLayoutDirection: (layoutDirection) => set({ layoutDirection }),
       toggleGroupCollapsed: (groupId) =>
         set((s) => ({
@@ -400,7 +444,7 @@ export const useAtlasStore = create<AtlasState>()(
     }),
     {
       name: 'yantra-care-atlas-prefs',
-      version: 3,
+      version: 4,
       migrate: (persistedState: unknown, oldVersion: number) => {
         const s = (persistedState as Record<string, unknown>) || {};
         return {
@@ -409,7 +453,12 @@ export const useAtlasStore = create<AtlasState>()(
             | 'light',
           sidebarCollapsed: Boolean(s.sidebarCollapsed),
           inspectorWidth: typeof s.inspectorWidth === 'number' ? s.inspectorWidth : 376,
-          showEdgeLabels: s.showEdgeLabels !== false,
+          edgeLabelMode: (oldVersion < 4
+            ? 'business'
+            : s.edgeLabelMode === 'technical' || s.edgeLabelMode === 'hidden'
+              ? s.edgeLabelMode
+              : 'business') as EdgeLabelMode,
+          showEdgeLabels: oldVersion < 4 ? true : s.showEdgeLabels !== false,
           layoutDirection: (s.layoutDirection === 'DOWN' ? 'DOWN' : 'RIGHT') as LayoutDirection,
           savedLayouts:
             (s.savedLayouts as Record<string, Record<string, SavedNodePosition>>) || {},
@@ -429,6 +478,7 @@ export const useAtlasStore = create<AtlasState>()(
         theme: state.theme,
         sidebarCollapsed: state.sidebarCollapsed,
         inspectorWidth: state.inspectorWidth,
+        edgeLabelMode: state.edgeLabelMode,
         showEdgeLabels: state.showEdgeLabels,
         layoutDirection: state.layoutDirection,
         savedLayouts: state.savedLayouts,

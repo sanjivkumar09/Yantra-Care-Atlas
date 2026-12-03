@@ -237,10 +237,25 @@ export function RightInspector() {
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <MetaCell label="Status" value={selectedNode.status.replace(/_/g, ' ')} />
+            <MetaCell
+              label="Code Evidence"
+              value={
+                selectedNode.status === 'verified_implemented'
+                  ? 'Verified'
+                  : selectedNode.status === 'partially_implemented'
+                    ? 'Partially verified'
+                    : selectedNode.status === 'inferred'
+                      ? 'Inferred'
+                      : selectedNode.status === 'planned'
+                        ? 'Planned'
+                        : selectedNode.status === 'unknown'
+                          ? 'Unresolved'
+                          : selectedNode.status.replace(/_/g, ' ')
+              }
+            />
             <MetaCell label="Confidence" value={selectedNode.evidenceConfidence} />
             <MetaCell label="Source" value={selectedNode.sourceRepo} mono />
-            <MetaCell label="Verified" value={selectedNode.lastVerifiedDate || 'Current'} mono />
+            <MetaCell label="Scanned Date" value={selectedNode.lastVerifiedDate || 'Current'} mono />
           </div>
 
           {(selectedNode.securityConsiderations || []).length > 0 && (

@@ -33,8 +33,10 @@ import { AtlasEdge, type AtlasFlowEdgeData } from '../../graph/edges/AtlasEdge';
 import { BpmnNode, SwimlaneBandNode } from '../../graph/nodes/BpmnNodes';
 import {
   buildBpmnSwimlaneGraph,
+  type BpmnLayoutMode,
   type BpmnNodeData,
   type BpmnStepInspection,
+  type SwimlaneBandData,
 } from '../../lib/bpmnFlowBuilder';
 import { useAtlasStore } from '../../stores/useAtlasStore';
 import type { BusinessWorkflow } from '../../types/architecture';
@@ -44,7 +46,7 @@ type WorkflowCategory = BusinessWorkflow['category'];
 const nodeTypes = { bpmnNode: BpmnNode, swimlaneBand: SwimlaneBandNode };
 const edgeTypes = { atlasEdge: AtlasEdge };
 
-type WorkflowViewMode = 'process' | 'sequence' | 'state' | 'summary';
+type WorkflowViewMode = 'process' | 'vertical' | 'sequence' | 'state' | 'summary';
 
 const DOMAIN_META: { id: WorkflowCategory; label: string }[] = [
   { id: 'customer_journey', label: 'Customer Journey' },
@@ -59,6 +61,7 @@ const DOMAIN_LABEL_MAP = new Map(DOMAIN_META.map((d) => [d.id, d.label]));
 
 function WorkflowCanvas({
   workflow,
+  layoutMode,
   activeStepIdx,
   selectedInspectionId,
   onSelectInspection,
@@ -67,10 +70,12 @@ function WorkflowCanvas({
   onStepPrev,
   onStepNext,
   onRestart,
+  onJumpStage,
   speedMs,
   onChangeSpeed,
 }: {
   workflow: (typeof atlasSnapshot.workflows)[number];
+  layoutMode: BpmnLayoutMode;
   activeStepIdx: number;
   selectedInspectionId: string | null;
   onSelectInspection: (id: string | null) => void;
@@ -79,19 +84,36 @@ function WorkflowCanvas({
   onStepPrev: () => void;
   onStepNext: () => void;
   onRestart: () => void;
+  onJumpStage: (idx: number) => void;
   speedMs: number;
   onChangeSpeed: (ms: number) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const { fitView, zoomIn, zoomOut } = useReactFlow();
+  const { fitView, zoomIn, zoomOut, setCenter, getNodes, getViewport } = useReactFlow();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [followProcess, setFollowProcess] = useState(false);
 
-  const built = useMemo(() => buildBpmnSwimlaneGraph(workflow), [workflow]);
+  const built = useMemo(
+    () => buildBpmnSwimlaneGraph(workflow, layoutMode),
+    [workflow, layoutMode]
+  );
   const activeStepNumber = workflow.steps[activeStepIdx]?.stepNumber;
+  const activeLaneId =
+    activeStepNumber !== undefined ? built.stepLaneIds[activeStepNumber] : undefined;
 
   const styledNodes = useMemo(
     () =>
       built.nodes.map((n) => {
+        if (n.type === 'swimlaneBand') {
+          const sd = n.data as SwimlaneBandData;
+          return {
+            ...n,
+            data: {
+              ...sd,
+              isActiveLane: Boolean(activeLaneId && n.id === `band-${activeLaneId}`),
+            } satisfies SwimlaneBandData,
+          };
+        }
         if (n.type !== 'bpmnNode') return n;
         const d = n.data as BpmnNodeData;
         const isActive =
@@ -108,7 +130,7 @@ function WorkflowCanvas({
           } satisfies BpmnNodeData,
         };
       }),
-    [built.nodes, activeStepNumber, selectedInspectionId]
+    [built.nodes, activeStepNumber, activeLaneId, selectedInspectionId]
   );
 
   const styledEdges = useMemo(
@@ -117,12 +139,15 @@ function WorkflowCanvas({
         const edgeData = e.data as AtlasFlowEdgeData | undefined;
         const isActiveTarget =
           activeStepNumber !== undefined && e.target === `step-${activeStepNumber}`;
-        const isWarning = edgeData?.archEdge?.relationshipType === 'background_job';
+        const rel = edgeData?.archEdge?.relationshipType;
+        const isWarning = rel === 'exception_path' || rel === 'background_job';
         const strokeColor = isActiveTarget
           ? '#C2561A'
           : isWarning
             ? '#B45309'
-            : '#64748B';
+            : rel === 'recovery_path'
+              ? '#1D6FA5'
+              : '#64748B';
         return {
           ...e,
           animated: isActiveTarget && playing,
@@ -145,13 +170,26 @@ function WorkflowCanvas({
     [built.edges, activeStepNumber, playing]
   );
 
-  // Re-fit smoothly whenever the selected workflow changes
+  // Re-fit smoothly whenever workflow or layoutMode changes
   useEffect(() => {
     const t = setTimeout(() => {
       fitView({ padding: 0.12, duration: 220, minZoom: 0.25, maxZoom: 1.05 });
-    }, 40);
+    }, 45);
     return () => clearTimeout(t);
-  }, [workflow.id, fitView]);
+  }, [workflow.id, layoutMode, fitView]);
+
+  // Optional Follow Process: pans only when enabled and pauses cleanly if user moves camera manually
+  useEffect(() => {
+    if (!followProcess || activeStepNumber === undefined) return;
+    const node = getNodes().find((n) => n.id === `step-${activeStepNumber}`);
+    if (!node) return;
+    const w = node.measured?.width ?? 232;
+    const h = node.measured?.height ?? 86;
+    setCenter(node.position.x + w / 2, node.position.y + h / 2, {
+      zoom: Math.max(0.75, getViewport().zoom),
+      duration: 240,
+    });
+  }, [followProcess, activeStepNumber, getNodes, getViewport, setCenter]);
 
   const toggleFullscreen = () => {
     const el = containerRef.current;
@@ -181,8 +219,11 @@ function WorkflowCanvas({
         onNodeClick={(_, n) => {
           if (n.type === 'bpmnNode') onSelectInspection(n.id);
         }}
+        onMoveStart={(_, _vp) => {
+          if (followProcess) setFollowProcess(false);
+        }}
         onPaneClick={() => onSelectInspection(null)}
-        minZoom={0.4}
+        minZoom={0.25}
         maxZoom={1.75}
         panOnDrag
         proOptions={{ hideAttribution: true }}
@@ -232,9 +273,34 @@ function WorkflowCanvas({
           >
             <SkipForward className="w-3.5 h-3.5" />
           </button>
-          <span className="px-2 text-[12px] font-medium text-[var(--text-secondary)]" data-testid="workflow-step-counter">
+          <span className="px-1.5 text-[12px] font-medium text-[var(--text-secondary)]" data-testid="workflow-step-counter">
             Stage {activeStepIdx + 1} of {workflow.steps.length}
           </span>
+          <select
+            value={activeStepIdx}
+            onChange={(e) => onJumpStage(Number(e.target.value))}
+            aria-label="Jump to stage"
+            className="hidden sm:inline-block px-1.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11.5px] text-[var(--text-primary)] max-w-[170px] outline-none"
+          >
+            {workflow.steps.map((s, idx) => (
+              <option key={s.stepNumber} value={idx}>
+                {s.stepNumber}. {s.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => setFollowProcess((v) => !v)}
+            aria-pressed={followProcess}
+            title="Follow active stage during playback"
+            className={`px-2 py-1 rounded border text-[11.5px] font-medium transition-colors ${
+              followProcess
+                ? 'border-[var(--yc-blue)] bg-[var(--yc-blue-soft)] text-[var(--yc-brand)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            Follow
+          </button>
           <select
             value={speedMs}
             onChange={(e) => onChangeSpeed(Number(e.target.value))}
@@ -318,8 +384,11 @@ function StepInspectionDrawer({
     >
       <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--yc-blue)]">
-            {inspection.stepNumber ? `Stage ${inspection.stepNumber}` : inspection.kind}
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--yc-blue)]">
+            <span>{inspection.stepNumber ? `Stage ${inspection.stepNumber}` : inspection.kind}</span>
+            <span className="text-[10.5px] font-medium normal-case px-1.5 py-0 rounded bg-[var(--bg-panel)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+              {inspection.verificationStatus}
+            </span>
           </div>
           <h3 className="text-[14px] font-semibold text-[var(--text-primary)] leading-snug mt-0.5">
             {inspection.title}
@@ -721,6 +790,7 @@ export function BusinessFlowExplorerPage() {
               {(
                 [
                   ['process', 'Swimlanes'],
+                  ['vertical', 'Vertical'],
                   ['sequence', 'Sequence'],
                   ['state', 'State'],
                   ['summary', 'Summary'],
@@ -730,6 +800,7 @@ export function BusinessFlowExplorerPage() {
                   key={mode}
                   type="button"
                   onClick={() => setViewMode(mode)}
+                  data-testid={`wf-mode-${mode}`}
                   className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap ${
                     viewMode === mode
                       ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-sm)]'
@@ -744,10 +815,11 @@ export function BusinessFlowExplorerPage() {
         </div>
 
         {/* Full-Height Diagram or Alternate Mode Container (Zero Nested Scrollbars on Process View) */}
-        {viewMode === 'process' && (
+        {(viewMode === 'process' || viewMode === 'vertical') && (
           <ReactFlowProvider>
             <WorkflowCanvas
               workflow={workflow}
+              layoutMode={viewMode === 'vertical' ? 'vertical' : 'swimlanes'}
               activeStepIdx={activeStepIdx}
               selectedInspectionId={selectedInspectionId}
               onSelectInspection={setSelectedInspectionId}
@@ -764,6 +836,10 @@ export function BusinessFlowExplorerPage() {
               onRestart={() => {
                 setPlaying(false);
                 setActiveStepIdx(0);
+              }}
+              onJumpStage={(idx) => {
+                setPlaying(false);
+                setActiveStepIdx(idx);
               }}
               speedMs={speedMs}
               onChangeSpeed={setSpeedMs}

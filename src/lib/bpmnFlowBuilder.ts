@@ -1,6 +1,11 @@
 import type { Edge, Node } from '@xyflow/react';
-import { MarkerType } from '@xyflow/react';
-import type { BusinessWorkflow, WorkflowBranch } from '../types/architecture';
+import { MarkerType, Position } from '@xyflow/react';
+import type {
+  BusinessWorkflow,
+  ImplementationStatus,
+  WorkflowBranch,
+  WorkflowStep,
+} from '../types/architecture';
 
 export type BpmnNodeKind =
   | 'start'
@@ -8,6 +13,16 @@ export type BpmnNodeKind =
   | 'decision'
   | 'end-success'
   | 'exception';
+
+export type BpmnLayoutMode = 'swimlanes' | 'vertical' | 'compact';
+
+export type VerificationLabel =
+  | 'Verified'
+  | 'Partially verified'
+  | 'Inferred'
+  | 'Hypothetical'
+  | 'Unresolved'
+  | 'Planned';
 
 export interface BpmnStepInspection {
   id: string;
@@ -19,7 +34,7 @@ export interface BpmnStepInspection {
   trigger: string;
   expectedResult: string;
   stateTransition?: string;
-  verified: boolean;
+  verificationStatus: VerificationLabel;
   branches: WorkflowBranch[];
   technicalDetails: {
     protocol?: string;
@@ -37,6 +52,7 @@ export interface BpmnNodeData extends Record<string, unknown> {
   isActiveStep: boolean;
   isSelected: boolean;
   highlightDimmed: boolean;
+  orientation?: 'RIGHT' | 'DOWN';
 }
 
 export interface SwimlaneBandData extends Record<string, unknown> {
@@ -44,6 +60,7 @@ export interface SwimlaneBandData extends Record<string, unknown> {
   width: number;
   height: number;
   index: number;
+  isActiveLane?: boolean;
 }
 
 interface NormalizedLane {
@@ -53,23 +70,38 @@ interface NormalizedLane {
 
 const LANE_HEADER_WIDTH = 168;
 const LANE_PADDING_X = 36;
-const COL_STEP_X = 278;
-const LANE_BASE_HEIGHT = 132;
-const LANE_WITH_BRANCH_HEIGHT = 220;
+const COL_STEP_X = 274;
+const LANE_BASE_HEIGHT = 128;
+const BRANCH_ROW_HEIGHT = 88;
+
+export function deriveVerificationLabel(
+  workflowStatus: ImplementationStatus,
+  flag?: boolean,
+  evidence?: string
+): VerificationLabel {
+  if (workflowStatus === 'planned') return 'Planned';
+  if (workflowStatus === 'unknown') return 'Unresolved';
+  if (flag === false) return 'Inferred';
+  if (workflowStatus === 'partially_implemented') return 'Partially verified';
+  if (workflowStatus === 'inferred') return 'Inferred';
+  if (!evidence || /unresolved|not verified/i.test(evidence)) return 'Unresolved';
+  if (workflowStatus === 'verified_implemented') return 'Verified';
+  return 'Hypothetical';
+}
 
 export function normalizeActorLane(rawActor: string, fromNodeId?: string): NormalizedLane {
   const s = `${rawActor} ${fromNodeId || ''}`.toLowerCase();
   if (s.includes('customer') || s.includes('cust') || s.includes('web')) {
     return { id: 'lane-customer', label: 'Customer & App' };
   }
-  if (s.includes('tech') && !s.includes('erp')) {
-    return { id: 'lane-technician', label: 'Technician & App' };
+  if ((s.includes('tech') && !s.includes('erp')) || s.includes('store')) {
+    return { id: 'lane-technician', label: 'Technician & Store' };
   }
   if (s.includes('admin') || s.includes('tems') || s.includes('district')) {
     return { id: 'lane-admin', label: 'Admin & Operations' };
   }
-  if (s.includes('erp') || s.includes('shopkeeper') || s.includes('marketplace') || s.includes('store')) {
-    return { id: 'lane-erp', label: 'Yantra ERP & Store' };
+  if (s.includes('erp') || s.includes('shopkeeper') || s.includes('marketplace')) {
+    return { id: 'lane-erp', label: 'Yantra ERP & Commerce' };
   }
   if (s.includes('razorpay') || s.includes('payment') || s.includes('billing') || s.includes('invoice')) {
     return { id: 'lane-payment', label: 'Payments & Billing' };
@@ -87,27 +119,74 @@ export function normalizeActorLane(rawActor: string, fromNodeId?: string): Norma
 }
 
 function summarizeBusinessAction(action: string, title: string): string {
-  // Strip noisy SQL keywords / raw paths for primary business view while retaining honest meaning
   if (/^(SELECT|INSERT|UPDATE|DELETE)\b/i.test(action.trim())) {
     return `${title} recorded cleanly in authoritative database state.`;
   }
   return action
-    .replace(/\/api\/[^\s,)]+/g, 'backend API')
+    .replace(/\/api\/[^\s,)]+/g, 'backend service')
     .replace(/\[Admin API\]/g, 'administration service')
     .trim();
 }
 
-export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
+function deriveProceedLabel(branches: WorkflowBranch[]): string {
+  if (branches.length === 0) return '';
+  const cond = branches[0].condition.toLowerCase();
+  if (cond.includes('unavailable') || cond.includes('offline')) return 'Available';
+  if (cond.includes('fail') || cond.includes('error') || cond.includes('invalid')) return 'Succeeded';
+  if (cond.includes('stock') || cond.includes('insufficient')) return 'In stock';
+  if (cond.includes('decline') || cond.includes('reject')) return 'Approved';
+  if (cond.includes('timeout') || cond.includes('unpaid')) return 'Confirmed';
+  return 'Passed';
+}
+
+function resolveOriginStepNumber(
+  alt: BusinessWorkflow['alternativeBranches'][number],
+  steps: WorkflowStep[]
+): number | null {
+  if (
+    alt.originStepNumber &&
+    steps.some((s) => s.stepNumber === alt.originStepNumber)
+  ) {
+    return alt.originStepNumber;
+  }
+
+  const hay = `${alt.title} ${alt.trigger} ${alt.behavior}`.toLowerCase();
+  let bestStep: WorkflowStep | null = null;
+  let bestScore = 0;
+
+  for (const s of steps) {
+    const words = `${s.title} ${s.action} ${s.actor}`
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 4);
+    let score = 0;
+    for (const w of words) {
+      if (hay.includes(w)) score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestStep = s;
+    }
+  }
+
+  return bestScore >= 2 && bestStep ? bestStep.stepNumber : null;
+}
+
+export function buildBpmnSwimlaneGraph(
+  workflow: BusinessWorkflow,
+  layoutMode: BpmnLayoutMode = 'swimlanes'
+): {
   nodes: Node[];
   edges: Edge[];
   inspectionById: Record<string, BpmnStepInspection>;
   totalWidth: number;
   totalHeight: number;
+  stepNodeIds: Record<number, string>;
+  stepLaneIds: Record<number, string>;
 } {
   const steps = workflow.steps || [];
   const laneOrder: NormalizedLane[] = [];
   const laneSet = new Set<string>();
-
   const registerLane = (lane: NormalizedLane) => {
     if (!laneSet.has(lane.id)) {
       laneSet.add(lane.id);
@@ -122,23 +201,41 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
     registerLane({ id: 'lane-core', label: 'Process Flow' });
   }
 
-  // Track which lanes need extra vertical room because of inline decision/exception branches
-  const laneHasBranch = new Map<string, boolean>();
-  for (const s of steps) {
-    const lane = normalizeActorLane(s.actor, s.fromNodeId);
-    if ((s.branches && s.branches.length > 0)) {
-      laneHasBranch.set(lane.id, true);
+  // Group workflow alternativeBranches by their resolved originating stage (or 'unresolved')
+  const altByStep = new Map<number, typeof workflow.alternativeBranches>();
+  const unresolvedAlts: typeof workflow.alternativeBranches = [];
+
+  for (const alt of workflow.alternativeBranches) {
+    const resolvedStep = resolveOriginStepNumber(alt, steps);
+    if (resolvedStep !== null) {
+      const list = altByStep.get(resolvedStep) || [];
+      list.push(alt);
+      altByStep.set(resolvedStep, list);
+    } else {
+      unresolvedAlts.push(alt);
     }
   }
-  if (workflow.alternativeBranches.length > 0 && steps.length > 0) {
+
+  // Count maximum stacked branch cards inside each horizontal lane so height adapts cleanly
+  const laneBranchRows = new Map<string, number>();
+  for (const s of steps) {
+    const lane = normalizeActorLane(s.actor, s.fromNodeId);
+    const totalForStep = (s.branches?.length || 0) + (altByStep.get(s.stepNumber)?.length || 0);
+    laneBranchRows.set(lane.id, Math.max(laneBranchRows.get(lane.id) || 0, totalForStep));
+  }
+  if (unresolvedAlts.length > 0 && steps.length > 0) {
     const lastLane = normalizeActorLane(steps[steps.length - 1].actor, steps[steps.length - 1].fromNodeId);
-    laneHasBranch.set(lastLane.id, true);
+    laneBranchRows.set(
+      lastLane.id,
+      Math.max(laneBranchRows.get(lastLane.id) || 0, unresolvedAlts.length)
+    );
   }
 
   const laneGeometry = new Map<string, { y: number; height: number; index: number }>();
   let cursorY = 0;
   laneOrder.forEach((lane, idx) => {
-    const h = laneHasBranch.get(lane.id) ? LANE_WITH_BRANCH_HEIGHT : LANE_BASE_HEIGHT;
+    const branchRows = laneBranchRows.get(lane.id) || 0;
+    const h = LANE_BASE_HEIGHT + branchRows * BRANCH_ROW_HEIGHT;
     laneGeometry.set(lane.id, { y: cursorY, height: h, index: idx });
     cursorY += h;
   });
@@ -146,26 +243,33 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   const inspectionById: Record<string, BpmnStepInspection> = {};
+  const stepNodeIds: Record<number, string> = {};
+  const stepLaneIds: Record<number, string> = {};
+
+  const isVertical = layoutMode === 'vertical';
+  const showBands = layoutMode === 'swimlanes';
+  const startLeftX = showBands ? LANE_HEADER_WIDTH + LANE_PADDING_X : 40;
 
   const firstLane = normalizeActorLane(steps[0]?.actor || '', steps[0]?.fromNodeId);
   const firstGeom = laneGeometry.get(firstLane.id)!;
 
-  // Compute horizontal columns dynamically: Start -> Stages (+ inline Decision Gateways) -> End
-  let colX = LANE_HEADER_WIDTH + LANE_PADDING_X;
+  let colX = startLeftX;
+  let verticalY = 36;
 
+  // Start Event
   const startId = `${workflow.id}-start`;
   const startInspection: BpmnStepInspection = {
     id: startId,
     kind: 'start',
-    title: 'Process Triggered',
+    title: 'Process Started',
     actor: firstLane.label,
     businessSummary:
       workflow.preconditions.length > 0
         ? `Preconditions: ${workflow.preconditions.join('; ')}`
         : workflow.summary,
-    trigger: workflow.preconditions[0] || 'User or system event initiated',
-    expectedResult: 'Process begins stage 1 execution.',
-    verified: true,
+    trigger: workflow.preconditions[0] || 'Initiated by actor or external event',
+    expectedResult: 'Enters stage 1 processing.',
+    verificationStatus: deriveVerificationLabel(workflow.status, true, workflow.sourceRefs?.[0]?.file),
     branches: [],
     technicalDetails: {
       sourceEvidence: workflow.sourceRefs?.[0]?.description || 'Workflow entry point',
@@ -176,25 +280,31 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
   nodes.push({
     id: startId,
     type: 'bpmnNode',
-    position: { x: colX, y: firstGeom.y + 38 },
+    position: isVertical ? { x: 80, y: verticalY } : { x: colX, y: firstGeom.y + 38 },
     data: {
       inspection: startInspection,
       isActiveStep: false,
       isSelected: false,
       highlightDimmed: false,
+      orientation: isVertical ? 'DOWN' : 'RIGHT',
     } satisfies BpmnNodeData,
   });
 
   let prevMainNodeId = startId;
   let prevEdgeLabel: string | undefined;
   colX += 188;
+  verticalY += 96;
 
   steps.forEach((step, idx) => {
     const lane = normalizeActorLane(step.actor, step.fromNodeId);
     const geom = laneGeometry.get(lane.id)!;
     const stepId = `step-${step.stepNumber}`;
+    stepNodeIds[step.stepNumber] = stepId;
+    stepLaneIds[step.stepNumber] = lane.id;
 
     const stepBranches = step.branches || [];
+    const originAlts = altByStep.get(step.stepNumber) || [];
+
     const inspection: BpmnStepInspection = {
       id: stepId,
       stepNumber: step.stepNumber,
@@ -202,12 +312,15 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
       title: step.title,
       actor: step.actor,
       businessSummary: summarizeBusinessAction(step.action, step.title),
-      trigger: idx === 0 ? workflow.preconditions[0] || 'Triggered from start event' : `Follows step ${step.stepNumber - 1}`,
+      trigger:
+        idx === 0
+          ? workflow.preconditions[0] || 'Triggered from start event'
+          : `Follows stage ${step.stepNumber - 1}`,
       expectedResult: step.stateTransition
-        ? `Transitions state: ${step.stateTransition}`
-        : `Completes stage ${step.stepNumber} handoff.`,
+        ? `State updates to ${step.stateTransition.split('->').pop()?.trim()}`
+        : `Completes stage ${step.stepNumber} processing.`,
       stateTransition: step.stateTransition,
-      verified: true,
+      verificationStatus: deriveVerificationLabel(workflow.status, step.verified, step.sourceEvidence),
       branches: stepBranches,
       technicalDetails: {
         protocol: step.protocol,
@@ -220,22 +333,26 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
     };
     inspectionById[stepId] = inspection;
 
+    const stepPos = isVertical ? { x: 40, y: verticalY } : { x: colX, y: geom.y + 24 };
     nodes.push({
       id: stepId,
       type: 'bpmnNode',
-      position: { x: colX, y: geom.y + 24 },
+      position: stepPos,
       data: {
         inspection,
         isActiveStep: false,
         isSelected: false,
         highlightDimmed: false,
+        orientation: isVertical ? 'DOWN' : 'RIGHT',
       } satisfies BpmnNodeData,
     });
 
     edges.push({
       id: `flow-${prevMainNodeId}-${stepId}`,
       source: prevMainNodeId,
+      sourceHandle: isVertical ? 'bottom' : undefined,
       target: stepId,
+      targetHandle: isVertical ? 'top' : undefined,
       type: 'atlasEdge',
       markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: '#64748B' },
       data: {
@@ -244,8 +361,10 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
           source: prevMainNodeId,
           target: stepId,
           direction: 'unidirectional',
-          relationshipType: 'business_workflow',
+          relationshipType: prevEdgeLabel ? 'decision_path' : 'business_workflow',
           protocol: prevEdgeLabel || '',
+          businessLabel: prevEdgeLabel || '',
+          technicalLabel: prevEdgeLabel || '',
           dataExchanged: step.dataExchanged,
           trigger: step.action,
           workflows: [workflow.id],
@@ -254,6 +373,7 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
           visibility: 'public',
         },
         showLabel: Boolean(prevEdgeLabel),
+        labelMode: prevEdgeLabel ? 'business' : 'hidden',
         isHighlighted: false,
         isDimmed: false,
       },
@@ -262,45 +382,67 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
     prevMainNodeId = stepId;
     prevEdgeLabel = undefined;
 
-    // Inline decision gateway if step declares verified conditional branches
-    if (stepBranches.length > 0) {
-      colX += COL_STEP_X;
-      const firstBranch = stepBranches[0];
+    // Decision Gateway + ALL conditional branches for this step + originating alt branches
+    if (stepBranches.length > 0 || originAlts.length > 0) {
+      if (isVertical) {
+        verticalY += 126;
+      } else {
+        colX += COL_STEP_X;
+      }
+
+      const primaryBranch = stepBranches[0] || {
+        condition: originAlts[0].trigger,
+        outcome: 'fallback' as const,
+        description: originAlts[0].behavior,
+        verified: originAlts[0].verified,
+      };
+
       const gwId = `gw-step-${step.stepNumber}`;
       const gwInspection: BpmnStepInspection = {
         id: gwId,
         stepNumber: step.stepNumber,
         kind: 'decision',
-        title: firstBranch.condition,
+        title:
+          stepBranches.length > 1
+            ? `${primaryBranch.condition} (+${stepBranches.length - 1})`
+            : primaryBranch.condition,
         actor: step.actor,
-        businessSummary: `Decision checkpoint evaluating condition: ${firstBranch.condition}`,
+        businessSummary: `Decision checkpoint checking: ${stepBranches.map((b) => b.condition).concat(originAlts.map((a) => a.title)).join('; ')}`,
         trigger: step.title,
-        expectedResult: 'Proceeds along verified happy path when check succeeds, or routes to exception handling.',
-        verified: firstBranch.verified,
+        expectedResult: 'Routes forward along verified main flow or branches to documented fallback/exception handling.',
+        verificationStatus: deriveVerificationLabel(
+          workflow.status,
+          primaryBranch.verified,
+          step.sourceEvidence
+        ),
         branches: stepBranches,
         technicalDetails: {
-          recoveryLogic: firstBranch.description,
+          recoveryLogic: primaryBranch.description,
           sourceEvidence: step.sourceEvidence,
         },
       };
       inspectionById[gwId] = gwInspection;
 
+      const gwPos = isVertical ? { x: 64, y: verticalY } : { x: colX + 16, y: geom.y + 24 };
       nodes.push({
         id: gwId,
         type: 'bpmnNode',
-        position: { x: colX + 20, y: geom.y + 24 },
+        position: gwPos,
         data: {
           inspection: gwInspection,
           isActiveStep: false,
           isSelected: false,
           highlightDimmed: false,
+          orientation: isVertical ? 'DOWN' : 'RIGHT',
         } satisfies BpmnNodeData,
       });
 
       edges.push({
         id: `flow-${stepId}-${gwId}`,
         source: stepId,
+        sourceHandle: isVertical ? 'bottom' : undefined,
         target: gwId,
+        targetHandle: isVertical ? 'top' : undefined,
         type: 'atlasEdge',
         markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: '#64748B' },
         data: {
@@ -311,88 +453,195 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
             direction: 'unidirectional',
             relationshipType: 'business_workflow',
             protocol: '',
+            businessLabel: '',
+            technicalLabel: '',
             dataExchanged: '',
-            trigger: firstBranch.condition,
+            trigger: primaryBranch.condition,
             workflows: [workflow.id],
-            failureBehavior: firstBranch.description,
+            failureBehavior: primaryBranch.description,
             supportingEvidence: step.sourceEvidence,
             visibility: 'public',
           },
           showLabel: false,
+          labelMode: 'hidden',
           isHighlighted: false,
           isDimmed: false,
         },
       });
 
-      // Alternate / Exception node cleanly positioned in bottom band of same lane
-      const excId = `exc-step-${step.stepNumber}`;
-      const excInspection: BpmnStepInspection = {
-        id: excId,
-        kind: 'exception',
-        title: `${firstBranch.outcome.toUpperCase()}: ${firstBranch.condition}`,
-        actor: step.actor,
-        businessSummary: firstBranch.description,
-        trigger: firstBranch.condition,
-        expectedResult: firstBranch.description,
-        verified: firstBranch.verified,
-        branches: [],
-        technicalDetails: {
-          recoveryLogic: firstBranch.description,
-          sourceEvidence: step.sourceEvidence,
-        },
-      };
-      inspectionById[excId] = excInspection;
+      // Render ALL step.branches + ALL origin-matched alternativeBranches sequentially in sub-rows!
+      const combinedOutcomes: {
+        id: string;
+        outcome: WorkflowBranch['outcome'];
+        title: string;
+        description: string;
+        recovery?: string;
+        verified: boolean;
+      }[] = [
+        ...stepBranches.map((b, bIdx) => ({
+          id: `exc-step-${step.stepNumber}-${bIdx}`,
+          outcome: b.outcome,
+          title: `${b.outcome.toUpperCase()}: ${b.condition}`,
+          description: b.description,
+          verified: b.verified,
+        })),
+        ...originAlts.map((a, aIdx) => ({
+          id: `alt-step-${step.stepNumber}-${aIdx}`,
+          outcome: 'fallback' as const,
+          title: a.title,
+          description: `${a.behavior}`,
+          recovery: a.recovery,
+          verified: a.verified,
+        })),
+      ];
 
-      nodes.push({
-        id: excId,
-        type: 'bpmnNode',
-        position: { x: colX - 24, y: geom.y + 132 },
-        data: {
-          inspection: excInspection,
-          isActiveStep: false,
-          isSelected: false,
-          highlightDimmed: false,
-        } satisfies BpmnNodeData,
-      });
-
-      edges.push({
-        id: `flow-${gwId}-${excId}`,
-        source: gwId,
-        sourceHandle: 'bottom',
-        target: excId,
-        targetHandle: 'top',
-        type: 'atlasEdge',
-        markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: '#B45309' },
-        data: {
-          archEdge: {
-            id: `flow-${gwId}-${excId}`,
-            source: gwId,
-            target: excId,
-            direction: 'unidirectional',
-            relationshipType: 'background_job',
-            protocol: 'Exception',
-            dataExchanged: '',
-            trigger: firstBranch.condition,
-            workflows: [workflow.id],
-            failureBehavior: firstBranch.description,
-            supportingEvidence: step.sourceEvidence,
-            visibility: 'public',
+      combinedOutcomes.forEach((item, outIdx) => {
+        const excInspection: BpmnStepInspection = {
+          id: item.id,
+          kind: 'exception',
+          title: item.title,
+          actor: step.actor,
+          businessSummary: item.description,
+          trigger: step.title,
+          expectedResult: item.recovery || item.description,
+          verificationStatus: deriveVerificationLabel(
+            workflow.status,
+            item.verified,
+            step.sourceEvidence
+          ),
+          branches: [],
+          technicalDetails: {
+            recoveryLogic: item.recovery || item.description,
+            sourceEvidence: step.sourceEvidence,
           },
-          showLabel: true,
-          isHighlighted: false,
-          isDimmed: false,
-        },
+        };
+        inspectionById[item.id] = excInspection;
+
+        const excPos = isVertical
+          ? { x: 320, y: verticalY + outIdx * BRANCH_ROW_HEIGHT }
+          : { x: colX - 24, y: geom.y + LANE_BASE_HEIGHT + outIdx * BRANCH_ROW_HEIGHT };
+
+        nodes.push({
+          id: item.id,
+          type: 'bpmnNode',
+          position: excPos,
+          data: {
+            inspection: excInspection,
+            isActiveStep: false,
+            isSelected: false,
+            highlightDimmed: false,
+            orientation: isVertical ? 'DOWN' : 'RIGHT',
+          } satisfies BpmnNodeData,
+        });
+
+        const relType =
+          item.outcome === 'retry' || item.outcome === 'recovered'
+            ? 'recovery_path'
+            : 'exception_path';
+        const branchLabel =
+          item.outcome === 'retry' || item.outcome === 'recovered' ? 'Recovery' : 'Exception';
+
+        edges.push({
+          id: `flow-${gwId}-${item.id}`,
+          source: gwId,
+          sourceHandle: isVertical ? undefined : 'bottom',
+          target: item.id,
+          targetHandle: isVertical ? 'left' : 'top',
+          type: 'atlasEdge',
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 13,
+            height: 13,
+            color: relType === 'recovery_path' ? '#1D6FA5' : '#B45309',
+          },
+          data: {
+            archEdge: {
+              id: `flow-${gwId}-${item.id}`,
+              source: gwId,
+              target: item.id,
+              direction: 'unidirectional',
+              relationshipType: relType,
+              protocol: branchLabel,
+              businessLabel: branchLabel,
+              technicalLabel: branchLabel,
+              routeOffset: outIdx * 10,
+              dataExchanged: '',
+              trigger: item.title,
+              workflows: [workflow.id],
+              failureBehavior: item.description,
+              supportingEvidence: step.sourceEvidence,
+              visibility: 'public',
+            },
+            showLabel: outIdx === 0,
+            labelMode: outIdx === 0 ? 'business' : 'hidden',
+            isHighlighted: false,
+            isDimmed: false,
+          },
+        });
       });
 
       prevMainNodeId = gwId;
-      prevEdgeLabel = 'Valid';
-      colX += 240;
+      prevEdgeLabel = deriveProceedLabel(stepBranches) || 'Proceed';
+      if (isVertical) {
+        verticalY += Math.max(126, combinedOutcomes.length * BRANCH_ROW_HEIGHT + 40);
+      } else {
+        colX += 240;
+      }
     } else {
-      colX += COL_STEP_X;
+      if (isVertical) {
+        verticalY += 126;
+      } else {
+        colX += COL_STEP_X;
+      }
     }
   });
 
-  // Final Success End Event in the final step's lane
+  // Render any workflow alternative branches whose origin couldn't be proven strictly from step text as explicit "Unresolved Origin"
+  unresolvedAlts.forEach((alt, uIdx) => {
+    const lastStep = steps[steps.length - 1];
+    const lastLane = normalizeActorLane(lastStep?.actor || '', lastStep?.fromNodeId);
+    const lastGeom = laneGeometry.get(lastLane.id)!;
+    const altId = `unresolved-alt-${workflow.id}-${uIdx}`;
+
+    const altInspection: BpmnStepInspection = {
+      id: altId,
+      kind: 'exception',
+      title: `${alt.title} (Origin Unresolved)`,
+      actor: lastLane.label,
+      businessSummary: alt.behavior,
+      trigger: alt.trigger,
+      expectedResult: alt.recovery,
+      verificationStatus: alt.verified ? 'Partially verified' : 'Unresolved',
+      branches: [],
+      technicalDetails: {
+        recoveryLogic: alt.recovery,
+        sourceEvidence: 'Origin stage unresolved from workflow definition metadata',
+      },
+    };
+    inspectionById[altId] = altInspection;
+
+    const altPos = isVertical
+      ? { x: 320, y: verticalY - 90 + uIdx * BRANCH_ROW_HEIGHT }
+      : {
+          x: Math.max(startLeftX + 180, colX - 240),
+          y: lastGeom.y + LANE_BASE_HEIGHT + uIdx * BRANCH_ROW_HEIGHT,
+        };
+
+    nodes.push({
+      id: altId,
+      type: 'bpmnNode',
+      position: altPos,
+      data: {
+        inspection: altInspection,
+        isActiveStep: false,
+        isSelected: false,
+        highlightDimmed: false,
+        orientation: isVertical ? 'DOWN' : 'RIGHT',
+      } satisfies BpmnNodeData,
+    });
+  });
+
+  // Final Success End Event
   const lastStep = steps[steps.length - 1];
   const lastLane = normalizeActorLane(lastStep?.actor || '', lastStep?.fromNodeId);
   const lastGeom = laneGeometry.get(lastLane.id)!;
@@ -408,7 +657,7 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
     businessSummary: `End of workflow: ${workflow.summary}`,
     trigger: lastStep?.title || 'Final process step',
     expectedResult: workflow.summary,
-    verified: workflow.status === 'verified_implemented',
+    verificationStatus: deriveVerificationLabel(workflow.status, true, lastStep?.sourceEvidence),
     branches: [],
     technicalDetails: {
       sourceEvidence: lastStep?.sourceEvidence,
@@ -419,19 +668,22 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
   nodes.push({
     id: endId,
     type: 'bpmnNode',
-    position: { x: colX, y: lastGeom.y + 38 },
+    position: isVertical ? { x: 64, y: verticalY } : { x: colX, y: lastGeom.y + 38 },
     data: {
       inspection: endInspection,
       isActiveStep: false,
       isSelected: false,
       highlightDimmed: false,
+      orientation: isVertical ? 'DOWN' : 'RIGHT',
     } satisfies BpmnNodeData,
   });
 
   edges.push({
     id: `flow-${prevMainNodeId}-${endId}`,
     source: prevMainNodeId,
+    sourceHandle: isVertical ? 'bottom' : undefined,
     target: endId,
+    targetHandle: isVertical ? 'top' : undefined,
     type: 'atlasEdge',
     markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: '#64748B' },
     data: {
@@ -442,6 +694,8 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
         direction: 'unidirectional',
         relationshipType: 'business_workflow',
         protocol: prevEdgeLabel || '',
+        businessLabel: prevEdgeLabel || '',
+        technicalLabel: prevEdgeLabel || '',
         dataExchanged: '',
         trigger: 'Happy path completion',
         workflows: [workflow.id],
@@ -450,97 +704,37 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
         visibility: 'public',
       },
       showLabel: Boolean(prevEdgeLabel),
+      labelMode: prevEdgeLabel ? 'business' : 'hidden',
       isHighlighted: false,
       isDimmed: false,
     },
   });
 
-  // Workflow-level recovery branch (e.g. Reassignment / Timeout recovery) if not already drawn via inline branch
-  if (workflow.alternativeBranches.length > 0 && lastStep) {
-    const alt = workflow.alternativeBranches[0];
-    const altId = `recovery-${workflow.id}`;
-    const altX = Math.max(LANE_HEADER_WIDTH + LANE_PADDING_X + 200, colX - 240);
-    const altInspection: BpmnStepInspection = {
-      id: altId,
-      kind: 'exception',
-      title: alt.title,
-      actor: lastLane.label,
-      businessSummary: `${alt.behavior}`,
-      trigger: alt.trigger,
-      expectedResult: alt.recovery,
-      verified: alt.verified,
-      branches: [],
-      technicalDetails: {
-        recoveryLogic: alt.recovery,
-      },
-    };
-    inspectionById[altId] = altInspection;
+  const totalWidth = isVertical ? 600 : Math.max(960, colX + 230);
+  const totalHeight = isVertical ? verticalY + 120 : cursorY;
 
-    nodes.push({
-      id: altId,
-      type: 'bpmnNode',
-      position: { x: altX, y: lastGeom.y + 122 },
-      data: {
-        inspection: altInspection,
-        isActiveStep: false,
-        isSelected: false,
-        highlightDimmed: false,
-      } satisfies BpmnNodeData,
-    });
-
-    edges.push({
-      id: `flow-step-${lastStep.stepNumber}-${altId}`,
-      source: `step-${lastStep.stepNumber}`,
-      sourceHandle: 'bottom',
-      target: altId,
-      targetHandle: 'left',
-      type: 'atlasEdge',
-      markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: '#B45309' },
-      data: {
-        archEdge: {
-          id: `flow-step-${lastStep.stepNumber}-${altId}`,
-          source: `step-${lastStep.stepNumber}`,
-          target: altId,
-          direction: 'unidirectional',
-          relationshipType: 'background_job',
-          protocol: 'Fallback / Recovery',
-          dataExchanged: '',
-          trigger: alt.trigger,
-          workflows: [workflow.id],
-          failureBehavior: alt.recovery,
-          supportingEvidence: '',
-          visibility: 'public',
-        },
-        showLabel: true,
-        isHighlighted: false,
-        isDimmed: false,
-      },
-    });
-  }
-
-  const totalWidth = Math.max(960, colX + 220);
-  const totalHeight = cursorY;
-
-  // Prepend non-interactive horizontal swimlane bands aligned cleanly behind the process nodes
-  const bandNodes: Node[] = laneOrder.map((lane) => {
-    const geom = laneGeometry.get(lane.id)!;
-    return {
-      id: `band-${lane.id}`,
-      type: 'swimlaneBand',
-      position: { x: 0, y: geom.y },
-      draggable: false,
-      selectable: false,
-      focusable: false,
-      zIndex: -10,
-      style: { pointerEvents: 'none' },
-      data: {
-        label: lane.label,
-        width: totalWidth,
-        height: geom.height,
-        index: geom.index,
-      } satisfies SwimlaneBandData,
-    };
-  });
+  const bandNodes: Node[] = showBands
+    ? laneOrder.map((lane) => {
+        const geom = laneGeometry.get(lane.id)!;
+        return {
+          id: `band-${lane.id}`,
+          type: 'swimlaneBand',
+          position: { x: 0, y: geom.y },
+          draggable: false,
+          selectable: false,
+          focusable: false,
+          zIndex: -10,
+          style: { pointerEvents: 'none' },
+          data: {
+            label: lane.label,
+            width: totalWidth,
+            height: geom.height,
+            index: geom.index,
+            isActiveLane: false,
+          } satisfies SwimlaneBandData,
+        };
+      })
+    : [];
 
   return {
     nodes: [...bandNodes, ...nodes],
@@ -548,5 +742,10 @@ export function buildBpmnSwimlaneGraph(workflow: BusinessWorkflow): {
     inspectionById,
     totalWidth,
     totalHeight,
+    stepNodeIds,
+    stepLaneIds,
   };
 }
+
+// Re-export Position intentionally unused guard
+export { Position };

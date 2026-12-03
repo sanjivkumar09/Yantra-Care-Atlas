@@ -14,6 +14,10 @@ import {
   buildVectorDiagramSvg,
 } from '../../src/lib/exporters';
 import { diffSnapshots } from '../../tools/cli';
+import {
+  buildBpmnSwimlaneGraph,
+  deriveVerificationLabel,
+} from '../../src/lib/bpmnFlowBuilder';
 import type { AtlasSnapshot } from '../../src/types/architecture';
 
 const publicSnapshot = JSON.parse(
@@ -25,7 +29,7 @@ describe('Yantra Care Atlas Knowledge Model & Explorers', () => {
     const parsed = AtlasSnapshotSchema.safeParse(publicSnapshot);
     expect(parsed.success).toBe(true);
     expect(publicSnapshot.edition).toBe('public');
-    expect(publicSnapshot.workflows.length).toBe(26);
+    expect(publicSnapshot.workflows.length).toBe(28);
     expect(publicSnapshot.failureScenarios.length).toBe(13);
     expect(publicSnapshot.presentationScenes.length).toBe(12);
   });
@@ -121,6 +125,27 @@ describe('Yantra Care Atlas Knowledge Model & Explorers', () => {
     expect(overview.nodes.some((n) => n.id === 'mod-tech-store')).toBe(true);
     expect(overview.nodes.some((n) => n.id === 'group-infra')).toBe(true);
     expect(overview.edges.some((e) => (e.aggregatedCount ?? 0) > 1)).toBe(true);
+    expect(overview.edges.every((e) => Boolean(e.businessLabel) && Boolean(e.technicalLabel))).toBe(true);
+    expect(overview.edges.some((e) => typeof e.routeOffset === 'number')).toBe(true);
+  });
+
+  it('builds multi-branch BPMN swimlane workflows with honest origin & verification status', () => {
+    const e2e = publicSnapshot.workflows.find((w) => w.id === 'wf-00-e2e-service-lifecycle')!;
+    expect(e2e).toBeDefined();
+    const horizontal = buildBpmnSwimlaneGraph(e2e, 'swimlanes');
+    const vertical = buildBpmnSwimlaneGraph(e2e, 'vertical');
+
+    // Step 2 has 2 step branches + 1 originStepNumber=2 alternative branch = 3 branch cards attached to gw-step-2
+    expect(horizontal.nodes.some((n) => n.id === 'exc-step-2-0')).toBe(true);
+    expect(horizontal.nodes.some((n) => n.id === 'exc-step-2-1')).toBe(true);
+    expect(horizontal.nodes.some((n) => n.id === 'alt-step-2-0')).toBe(true);
+    expect(vertical.nodes.length).toBeLessThan(horizontal.nodes.length); // vertical omits lane bands
+
+    expect(deriveVerificationLabel('verified_implemented', true, 'evidence.js')).toBe('Verified');
+    expect(deriveVerificationLabel('verified_implemented', false, 'evidence.js')).toBe('Inferred');
+    expect(deriveVerificationLabel('partially_implemented', true, 'evidence.js')).toBe('Partially verified');
+    expect(deriveVerificationLabel('planned', true, '')).toBe('Planned');
+    expect(deriveVerificationLabel('unknown', true, '')).toBe('Unresolved');
   });
 
   it('computes snapshot diffs cleanly', () => {

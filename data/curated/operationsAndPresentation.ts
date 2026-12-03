@@ -30,6 +30,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'No partial booking or payment writes occur; Razorpay webhooks retry or reconcile via /api/payments/reconcile once API returns.',
     monitoringChecks: ['GET /health/live', 'GET /health/ready', 'PM2 process status'],
+    visibility: 'public',
   },
   {
     id: 'worker-unavailable',
@@ -51,7 +52,8 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
       { text: 'Verify Redis connectivity/authentication (worker refuses boot without Redis) and restart yantra-worker', verified: true },
     ],
     dataConsistencyImplications: 'Safe: reminder keys are idempotent; unpaid store reservations remain locked slightly longer until expiry cron resumes.',
-    monitoringChecks: ['Redis GET yc:worker:status', 'GET /admin/api/dashboard/health'],
+    monitoringChecks: ['Redis GET yc:worker:status', 'Admin dashboard health check'],
+    visibility: 'public',
   },
   {
     id: 'mysql-unavailable',
@@ -75,6 +77,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'InnoDB transactions roll back cleanly; no half-committed payment splits.',
     monitoringChecks: ['GET /health/ready', 'mysqladmin ping'],
+    visibility: 'public',
   },
   {
     id: 'redis-unavailable',
@@ -98,6 +101,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'High security posture: prevents revoked JWTs from bypassing logout enforcement during Redis outage.',
     monitoringChecks: ['redis-cli PING', 'worker.js startup readiness log'],
+    visibility: 'public',
   },
   {
     id: 'payment-gateway-unavailable',
@@ -120,6 +124,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'No orphan payments: status transitions happen only after HMAC verification and executeIdempotentPayment().',
     monitoringChecks: ['booking_recoveries & webhook_events tables', 'Razorpay status dashboard'],
+    visibility: 'public',
   },
   {
     id: 'erp-unavailable',
@@ -142,6 +147,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Durable store_outbound_queue with idempotency_key prevents lost or duplicated sync commands.',
     monitoringChecks: ['GET /api/v1/integration/stores/:storeId/connection-health', 'store_outbound_queue PENDING count'],
+    visibility: 'public',
   },
   {
     id: 'internet-lost',
@@ -164,6 +170,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Media files remain referenced in Hive until sync succeeds, then cleaned up.',
     monitoringChecks: ['outboxPendingCountProvider badge in Technician App'],
+    visibility: 'public',
   },
   {
     id: 'notification-unavailable',
@@ -186,6 +193,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Core transactional state in bookings/payments remains consistent.',
     monitoringChecks: ['notification_records delivery statuses', 'SMS provider timeout logs'],
+    visibility: 'public',
   },
   {
     id: 'migration-failure',
@@ -208,6 +216,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'If non-transactional MySQL DDL partially applied, automatic rollback is flagged unsafe unless rollback script runs.',
     monitoringChecks: ['schema_migrations table', 'deploy_<timestamp>.log'],
+    visibility: 'public',
   },
   {
     id: 'deployment-failure',
@@ -230,6 +239,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Live DB & .env remain untouched; pre-deploy backup guarantees point-in-time recovery.',
     monitoringChecks: ['deploy/status.sh', 'current_release.txt'],
+    visibility: 'public',
   },
   {
     id: 'duplicate-payment-callback',
@@ -252,6 +262,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Strong ACID consistency guaranteed by row-level lock + monotonic booking status transition guard.',
     monitoringChecks: ['webhook_events & payments tables'],
+    visibility: 'public',
   },
   {
     id: 'stock-reservation-expiry',
@@ -273,6 +284,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Prevents phantom out-of-stock lockups from abandoned checkouts.',
     monitoringChecks: ['technician_parts_orders payment_status=pending age'],
+    visibility: 'public',
   },
   {
     id: 'sync-interruption',
@@ -295,6 +307,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     ],
     dataConsistencyImplications: 'Idempotent upsert on (store_id, external_item_id) keeps catalog consistent.',
     monitoringChecks: ['GET /api/v1/integration/stores/:storeId/sync-status'],
+    visibility: 'public',
   },
 ];
 
@@ -388,6 +401,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     checks: ['flock -n 200 deploy.lock', 'git status clean check', 'RAM & SSD free space thresholds', 'Backup HDD mountpoint check'],
     failureBehavior: 'Aborts immediately with zero impact on running services.',
     sourceRef: 'deploy/deploy.sh',
+    visibility: 'public',
   },
   {
     id: 'dep-2',
@@ -397,6 +411,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     checks: ['mysqladmin ping', 'redis PING == PONG', 'gzip -t backup integrity', 'SHA-256 checksum file created'],
     failureBehavior: 'Aborts before touching dependencies, code, or schema.',
     sourceRef: 'deploy/deploy.sh',
+    visibility: 'public',
   },
   {
     id: 'dep-3',
@@ -407,6 +422,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     failureBehavior: 'Stops before PM2 cutover; pre-deploy backup remains available.',
     rollbackLimitation: 'If non-transactional DDL altered schema and ROLLBACK_SAFE != true, automatic code rollback is skipped for manual inspection.',
     sourceRef: 'deploy/deploy.sh',
+    visibility: 'public',
   },
   {
     id: 'dep-4',
@@ -416,6 +432,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     checks: ['yantra-api PM2 online', 'yantra-worker PM2 online'],
     failureBehavior: 'Triggers automatic rollback.sh to previous working commit if ROLLBACK_SAFE=true.',
     sourceRef: 'deploy/deploy.sh & backend/ecosystem.config.cjs',
+    visibility: 'public',
   },
   {
     id: 'dep-5',
@@ -425,6 +442,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     checks: ['GET /health/ready HTTP 200', 'Redis yc:worker:status status == ready', 'current_release.txt updated'],
     failureBehavior: 'On initial cutover worker failure, stops worker and restarts yantra-api with DISABLE_CRONS=false fallback; otherwise auto-rolls back.',
     sourceRef: 'deploy/deploy.sh & deploy/rollback.sh',
+    visibility: 'public',
   },
 ];
 
@@ -438,6 +456,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/architecture',
     speakerNotes: 'Introduce Yantra Care: doorstep appliance repair & service platform operating across Customer App & Web, Yantra Pro Technician App, Admin/TEMS Console, and Yantra ERP shopkeeper software.',
     keyTakeaways: ['4 independent repositories', 'Single authoritative Node.js API + dedicated Worker', 'Separate local-first Yantra ERP synced over HMAC WSS tunnel'],
+    visibility: 'public',
   },
   {
     id: 'scene-02-ecosystem',
@@ -448,6 +467,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/architecture',
     speakerNotes: 'Walk through the layered topology: Cloudflare & Vercel at the edge, Nginx reverse proxy, Node API + Worker split, MySQL & Redis persistence.',
     keyTakeaways: ['Clear separation of Edge, API, Worker, Data, and ERP', 'Zero production reliance on client trust'],
+    visibility: 'public',
   },
   {
     id: 'scene-03-customer',
@@ -459,6 +479,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/architecture',
     speakerNotes: 'Highlight Flutter Riverpod + GoRouter app and React SEO web portal. Explain how district availability gates bookings and YANI AI triages repairs.',
     keyTakeaways: ['Server-enforced district serviceability', 'Payment Recovery screen prevents stuck checkouts', 'YANI AI with Gemini -> Groq -> Deterministic fallback'],
+    visibility: 'public',
   },
   {
     id: 'scene-04-technician',
@@ -470,6 +491,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/architecture',
     speakerNotes: 'Show how Yantra Pro supports field realities: offline Hive outbox syncs when signal returns, and EKMS tools stay available offline.',
     keyTakeaways: ['Approved-technician middleware gate', 'Hive Outbox auto-sync on connectivity restore', 'Built-in EKMS schematics, pinouts & calculators'],
+    visibility: 'public',
   },
   {
     id: 'scene-05-admin-tems',
@@ -480,7 +502,8 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     highlightWorkflowId: 'wf-05-tech-assignment',
     routeTarget: '/architecture',
     speakerNotes: 'Explain how Admin and TEMS govern operational quality: KYC approvals, district inspection fees, technician assignment, and final bill authority.',
-    keyTakeaways: ['Role-scoped /admin/api/* and /api/tems/* boundaries', 'Full admin audit trail in admin_audit_logs'],
+    keyTakeaways: ['Role-scoped Admin and TEMS API boundaries', 'Full admin audit trail in admin_audit_logs'],
+    visibility: 'public',
   },
   {
     id: 'scene-06-erp-store',
@@ -492,6 +515,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/architecture',
     speakerNotes: 'Emphasize security & isolation: Yantra ERP runs its own Prisma/MySQL stack; only items marked eligible (isPublished) sync to the technician-only store—never exposed to customer app users.',
     keyTakeaways: ['Outbound WSS + HMAC-SHA256 + nonce replay defense', 'Eligible technician-only catalog isolation', 'Durable outbound queue & stock reservation expiry'],
+    visibility: 'public',
   },
   {
     id: 'scene-07-service-lifecycle',
@@ -503,6 +527,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/workflows',
     speakerNotes: 'Walk step-by-step through a real doorstep repair lifecycle across customer, technician, admin, and backend.',
     keyTakeaways: ['Immutable pricing snapshots at booking creation', 'Multimedia inspection verification', 'Real-time Socket.IO GPS & status tracking'],
+    visibility: 'public',
   },
   {
     id: 'scene-08-payment-billing',
@@ -514,6 +539,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/workflows',
     speakerNotes: 'Highlight BILLING_ARCHITECTURE.md invariants: Booking Fee, Inspection Fee, Final Bill, and Cancellation Fee remain strictly independent and server-authoritative.',
     keyTakeaways: ['SELECT ... FOR UPDATE prevents duplicate credit', '25% platform / 75% technician split', 'Raw-body Razorpay webhook + Payment Recovery'],
+    visibility: 'public',
   },
   {
     id: 'scene-09-backend',
@@ -524,6 +550,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/architecture',
     speakerNotes: 'Show the clean backend domain split across 43 route files, 43 service modules, and Socket.IO room authorization.',
     keyTakeaways: ['Correlation IDs & response sanitization', 'Redis adapter bridges cross-process Socket.IO events', 'Read-only YANI tool layer with IDOR enforcement'],
+    visibility: 'public',
   },
   {
     id: 'scene-10-infra',
@@ -535,6 +562,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/infrastructure',
     speakerNotes: 'Explain why crons live exclusively in yantra-worker (DISABLE_CRONS=true on API), how DB connection budgets fit within MySQL limits, and how deploy.sh protects production.',
     keyTakeaways: ['22 total MySQL pool ceiling across API + Worker', '10s Redis heartbeat with 45s TTL', 'Flock-locked deploy with pre-deploy verified mysqldump'],
+    visibility: 'public',
   },
   {
     id: 'scene-11-security',
@@ -545,6 +573,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/security',
     speakerNotes: 'Summarize trust boundaries: fail-closed Redis revocation, AES-256-GCM store KEK, HMAC tunnel & payment checks, and graceful degradation.',
     keyTakeaways: ['Public build physically excludes all secrets, IPs & internal paths', 'Idempotent payment & sync recovery', 'Tested security & reliability invariants'],
+    visibility: 'public',
   },
   {
     id: 'scene-12-summary',
@@ -555,6 +584,7 @@ export const PRESENTATION_SCENES: PresentationScene[] = [
     routeTarget: '/overview',
     speakerNotes: 'Conclude with verified repository coverage metrics and how engineers can use Yantra Care Atlas for onboarding, architecture reviews, and debugging.',
     keyTakeaways: ['100% evidence-backed from 4 repositories', 'Living scanner keeps documentation aligned with code', 'Public & Local editions enforce strict data boundaries'],
+    visibility: 'public',
   },
 ];
 

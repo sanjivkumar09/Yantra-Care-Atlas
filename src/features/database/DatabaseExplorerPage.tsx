@@ -83,7 +83,7 @@ const nodeTypes = { erdTable: ErdTableNode };
 export function DatabaseExplorerPage() {
   const [searchParams] = useSearchParams();
   const [query, setQuery] = useState(searchParams.get('table') || '');
-  const [domainFilter, setDomainFilter] = useState<string>('all');
+  const [domainFilter, setDomainFilter] = useState<string>('bookings');
   const [systemFilter, setSystemFilter] = useState<string>('all');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
@@ -98,7 +98,7 @@ export function DatabaseExplorerPage() {
   const filteredTables = useMemo(() => {
     const q = query.trim().toLowerCase();
     return atlasSnapshot.tables.filter((t) => {
-      if (domainFilter !== 'all' && t.domain !== domainFilter) return false;
+      if (!q && domainFilter !== 'all' && t.domain !== domainFilter) return false;
       if (systemFilter !== 'all' && t.sourceSystem !== systemFilter) return false;
       if (q && !t.name.toLowerCase().includes(q) && !t.domain.toLowerCase().includes(q)) return false;
       return true;
@@ -114,8 +114,8 @@ export function DatabaseExplorerPage() {
     });
   };
 
-  // Render up to 32 tables in interactive ERD per domain/filter to keep canvas ultra-responsive
-  const erdSlice = useMemo(() => filteredTables.slice(0, 32), [filteredTables]);
+  // Keep focused ERD canvas up to 18 tables per domain/query with generous spacing so zero tables overlap
+  const erdSlice = useMemo(() => filteredTables.slice(0, 18), [filteredTables]);
 
   useEffect(() => {
     let cancelled = false;
@@ -125,34 +125,43 @@ export function DatabaseExplorerPage() {
       byName.set(t.name.replace(/^erp\./, '').toLowerCase(), t);
     }
 
-    const rawNodes: Node[] = erdSlice.map((entity) => ({
-      id: entity.id,
-      type: 'erdTable',
-      position: { x: 0, y: 0 },
-      data: {
-        entity,
-        expanded: expandedIds.has(entity.id),
-        isSelected: selectedTableId === entity.id,
-        onToggleExpand: toggleExpand,
-      } satisfies ErdNodeData,
-    }));
+    const rawNodes: Node[] = erdSlice.map((entity) => {
+      const isExpanded = expandedIds.has(entity.id);
+      return {
+        id: entity.id,
+        type: 'erdTable',
+        position: { x: 0, y: 0 },
+        measured: { width: 266, height: isExpanded ? 290 : 210 },
+        data: {
+          entity,
+          expanded: isExpanded,
+          isSelected: selectedTableId === entity.id,
+          onToggleExpand: toggleExpand,
+        } satisfies ErdNodeData,
+      };
+    });
 
     const rawEdges: Edge[] = [];
     for (const entity of erdSlice) {
       for (const rel of entity.relationships) {
         const target = byName.get(rel.targetTable.toLowerCase());
         if (!target || target.id === entity.id) continue;
+        const isDeclared = rel.kind === 'declared_fk';
         rawEdges.push({
           id: `${entity.id}->${target.id}:${rel.column}`,
           source: entity.id,
           target: target.id,
-          label: `${rel.column} (${rel.kind === 'declared_fk' ? 'FK' : 'Query'})`,
-          animated: rel.kind === 'inferred_query',
+          type: 'smoothstep',
+          label: `${rel.column} (${isDeclared ? 'Declared FK' : 'Inferred'})`,
           style: {
-            stroke: rel.kind === 'declared_fk' ? '#10B981' : '#F59E0B',
-            strokeDasharray: rel.kind === 'inferred_query' ? '5 4' : undefined,
+            stroke: isDeclared ? '#0F766E' : '#B45309',
+            strokeWidth: 1.6,
+            strokeDasharray: isDeclared ? undefined : '5 4',
           },
-          markerEnd: { type: MarkerType.ArrowClosed },
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            color: isDeclared ? '#0F766E' : '#B45309',
+          },
         });
       }
     }

@@ -93,6 +93,31 @@ describe('Public Sanitizer & Privacy Security Checks', () => {
     expect(sanitized.nodes[0].sourceRefs[0]?.lineRange).toBeUndefined();
   });
 
+  it('denies items with missing/undefined visibility across all collections', () => {
+    const missingVisLocal: AtlasSnapshot = {
+      ...publicSnapshot,
+      edition: 'local',
+      workflows: [
+        { ...publicSnapshot.workflows[0], id: 'wf-missing-vis', visibility: undefined },
+      ],
+      failureScenarios: [
+        { ...publicSnapshot.failureScenarios[0], id: 'fs-missing-vis', visibility: undefined },
+      ],
+      deploymentStages: [
+        { ...publicSnapshot.deploymentStages[0], id: 'ds-missing-vis', visibility: undefined },
+      ],
+      presentationScenes: [
+        { ...publicSnapshot.presentationScenes[0], id: 'ps-missing-vis', visibility: undefined },
+      ],
+    };
+
+    const sanitized = sanitizeSnapshotForPublic(missingVisLocal);
+    expect(sanitized.workflows).toEqual([]);
+    expect(sanitized.failureScenarios).toEqual([]);
+    expect(sanitized.deploymentStages).toEqual([]);
+    expect(sanitized.presentationScenes).toEqual([]);
+  });
+
   it('passes automated privacy scan across data/public', () => {
     const violations = scanDirectoryForPrivacy(path.resolve(process.cwd(), 'data/public'));
     expect(violations).toEqual([]);

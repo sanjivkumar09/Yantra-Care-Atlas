@@ -48,7 +48,10 @@ export type RelationshipType =
   | 'notification'
   | 'dependency'
   | 'deployment'
-  | 'business_workflow';
+  | 'business_workflow'
+  | 'decision_path'
+  | 'exception_path'
+  | 'recovery_path';
 
 export interface SourceReference {
   repo: string;
@@ -233,6 +236,8 @@ export interface WorkflowStep {
   dataExchanged: string;
   protocol: string;
   stateTransition?: string;
+  parallel?: boolean;
+  verified?: boolean;
   branches?: WorkflowBranch[];
   sourceEvidence: string;
 }
@@ -257,6 +262,7 @@ export interface BusinessWorkflow {
     behavior: string;
     recovery: string;
     verified: boolean;
+    originStepNumber?: number;
   }[];
   stateMachineMermaid: string;
   sequenceMermaid: string;

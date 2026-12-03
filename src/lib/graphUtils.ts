@@ -8,6 +8,61 @@ import type {
 export interface AggregatedArchitectureEdge extends ArchitectureEdge {
   aggregatedCount?: number;
   underlyingEdges?: ArchitectureEdge[];
+  businessLabel?: string;
+  technicalLabel?: string;
+  routeOffset?: number;
+  labelOffsetY?: number;
+  hideCanvasLabel?: boolean;
+}
+
+const BUSINESS_EDGE_LABELS: Record<string, string> = {
+  'app-customer-flutter->group-infra': 'Customer traffic',
+  'app-customer-flutter->api-core': 'Bookings & pay',
+  'app-web-portal->group-infra': 'Web & SEO',
+  'app-tech-flutter->group-infra': 'Field traffic',
+  'app-tech-flutter->api-core': 'Job settlements',
+  'app-tech-flutter->mod-tech-store': 'Technician-only access',
+  'mod-tech-store->api-core': 'Store orders',
+  'app-admin-panel->api-core': 'Dispatch & billing',
+  'app-tems->api-core': 'KYC & governance',
+  'group-infra->api-core': 'Routed traffic',
+  'group-infra->worker-core': 'Process runtime',
+  'app-yantra-erp->api-core': 'Inventory sync',
+  'api-core->db-mysql-primary': 'Data persistence',
+  'api-core->infra-redis': 'Sessions & cache',
+  'api-core->group-external': 'Payments, AI & SMS',
+  'worker-core->db-mysql-primary': 'Scheduled jobs',
+  'worker-core->infra-redis': 'Locks & heartbeats',
+};
+
+function deriveBusinessLabel(src: string, tgt: string, relType: string): string {
+  const key = `${src}->${tgt}`;
+  if (Object.prototype.hasOwnProperty.call(BUSINESS_EDGE_LABELS, key)) {
+    return BUSINESS_EDGE_LABELS[key];
+  }
+  switch (relType) {
+    case 'payment_verification':
+      return 'Payment verification';
+    case 'erp_sync':
+      return 'Inventory synchronization';
+    case 'websocket':
+      return 'Live updates';
+    case 'redis_op':
+      return 'Session & cache state';
+    case 'db_read':
+    case 'db_write':
+      return 'Data persistence';
+    case 'background_job':
+      return 'Scheduled processing';
+    case 'auth':
+      return 'Identity verification';
+    case 'notification':
+      return 'Customer & tech alerts';
+    case 'deployment':
+      return 'Process runtime';
+    default:
+      return 'Service integration';
+  }
 }
 
 export const OVERVIEW_GROUP_MEMBERS: Record<string, string[]> = {
@@ -325,21 +380,27 @@ export function filterArchitectureGraph(params: {
   for (const [key, list] of bundleByPair.entries()) {
     const first = list[0];
     const [src, tgt] = key.split(':')[0].split('->');
+    const businessLabel = deriveBusinessLabel(src, tgt, first.relationshipType);
     if (list.length === 1) {
       rolledEdges.push({
         ...first,
         source: src,
         target: tgt,
+        businessLabel,
+        technicalLabel: first.protocol.split(' ')[0],
       });
     } else {
       const protocols = [...new Set(list.map((e) => e.protocol.split(' ')[0]))].slice(0, 2);
       const uniqueTriggers = [...new Set(list.map((e) => e.trigger))];
+      const technicalLabel = protocols.join(' / ');
       rolledEdges.push({
         ...first,
         id: `agg-${src}-${tgt}-${first.relationshipType}`,
         source: src,
         target: tgt,
-        protocol: protocols.join(' / '),
+        protocol: technicalLabel,
+        businessLabel,
+        technicalLabel,
         trigger:
           uniqueTriggers.length === 1
             ? uniqueTriggers[0]
@@ -364,7 +425,10 @@ export function filterArchitectureGraph(params: {
         source: 'app-tech-flutter',
         target: 'mod-tech-store',
         relationshipType: 'dependency',
-        protocol: 'Verified Tech Role',
+        protocol: 'Role-gated',
+        businessLabel: 'Technician-only access',
+        technicalLabel: 'Role-gated REST',
+        hideCanvasLabel: true,
         trigger: 'Technician-only store module',
         dataExchanged:
           'Only verified technicians inside Yantra Pro can access Store purchases; customers cannot access this module.',
@@ -376,6 +440,40 @@ export function filterArchitectureGraph(params: {
       });
     }
   }
+
+  // Hide canvas pills on secondary cross-column skip edges whose labels would sit behind middle-column groups,
+  // while keeping full businessLabel/technicalLabel metadata in the graph model & Inspector.
+  const SUPPRESS_OVERVIEW_PILL = new Set([
+    'app-customer-flutter->api-core',
+    'app-tech-flutter->api-core',
+    'mod-tech-store->api-core',
+  ]);
+
+  // Explicit label offsets (Y) in Overview for crossing right-hand corridor edges so no two pills collide
+  const OVERVIEW_LABEL_Y_OVERRIDES: Record<string, number> = {
+    'worker-core->infra-redis': -18,
+    'api-core->group-external': 52,
+    'worker-core->db-mysql-primary': -10,
+  };
+
+  // Stagger parallel edges sharing source or target channels so paths and labels stay separated
+  const bySourceCount = new Map<string, number>();
+  const byTargetCount = new Map<string, number>();
+  rolledEdges.forEach((edge) => {
+    const sIdx = bySourceCount.get(edge.source) || 0;
+    const tIdx = byTargetCount.get(edge.target) || 0;
+    bySourceCount.set(edge.source, sIdx + 1);
+    byTargetCount.set(edge.target, tIdx + 1);
+    const pairKey = `${edge.source}->${edge.target}`;
+    edge.routeOffset = (sIdx % 4) * 14 - 16;
+    edge.labelOffsetY =
+      overviewContextMode && Object.prototype.hasOwnProperty.call(OVERVIEW_LABEL_Y_OVERRIDES, pairKey)
+        ? OVERVIEW_LABEL_Y_OVERRIDES[pairKey]
+        : ((sIdx + tIdx) % 3 - 1) * 14;
+    if (overviewContextMode && SUPPRESS_OVERVIEW_PILL.has(pairKey)) {
+      edge.hideCanvasLabel = true;
+    }
+  });
 
   if (focusMode && focusNodeId && visibleIdSet.has(focusNodeId)) {
     const { upstream, downstream, connectedEdges } = computeUpstreamDownstream(focusNodeId, rolledEdges);

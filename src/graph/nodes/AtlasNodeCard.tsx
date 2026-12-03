@@ -132,6 +132,64 @@ function CategoryIcon({ category }: { category: ArchitectureNode['category'] }) 
   }
 }
 
+const OVERVIEW_DISPLAY_MAP: Record<
+  string,
+  { name: string; description: string }
+> = {
+  'app-customer-flutter': {
+    name: 'Customer App',
+    description: 'Bookings, live tracking & payments',
+  },
+  'app-web-portal': {
+    name: 'Website & PWA',
+    description: 'Service discovery & web booking',
+  },
+  'app-tech-flutter': {
+    name: 'Technician App',
+    description: 'Job execution, offline sync & tools',
+  },
+  'mod-tech-store': {
+    name: 'Technician Parts Store',
+    description: 'Exclusive spare-parts procurement',
+  },
+  'app-admin-panel': {
+    name: 'Admin & District Portal',
+    description: 'Dispatch control, pricing & approvals',
+  },
+  'app-tems': {
+    name: 'TEMS',
+    description: 'Technician KYC & compliance governance',
+  },
+  'group-infra': {
+    name: 'Edge & Hosting',
+    description: 'Cloudflare, Vercel, Nginx & PM2',
+  },
+  'app-yantra-erp': {
+    name: 'Yantra ERP',
+    description: 'Shopkeeper inventory, sales & billing',
+  },
+  'api-core': {
+    name: 'Yantra Care API',
+    description: 'Central orchestration, booking & sync',
+  },
+  'worker-core': {
+    name: 'Yantra Worker',
+    description: 'Scheduled backups, expiry & reminders',
+  },
+  'db-mysql-primary': {
+    name: 'Primary MySQL',
+    description: 'Transactional database storage',
+  },
+  'infra-redis': {
+    name: 'Redis Cache',
+    description: 'Sessions, locks & realtime pub/sub',
+  },
+  'group-external': {
+    name: 'External Services',
+    description: 'Razorpay, Firebase, OAuth, AI & SMS',
+  },
+};
+
 function AtlasNodeCardComponent({ data }: NodeProps) {
   const d = data as AtlasFlowNodeData;
   const {
@@ -169,14 +227,20 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
 
   const isTechOnlyStore = archNode.id === 'mod-tech-store';
   const isDatabase = archNode.category === 'database' || archNode.category === 'cache';
+  const isCoreHub = archNode.id === 'api-core';
   const isDashed = Boolean(archNode.isGroup || archNode.category === 'external_service');
   const canExpandOrDrill = Boolean(hasChildren || archNode.isGroup);
 
-  const width = overviewMode ? 248 : 250;
+  const width = isCoreHub ? 260 : 248;
+  const ovDisplay = overviewMode ? OVERVIEW_DISPLAY_MAP[archNode.id] : undefined;
+  const displayTitle = ovDisplay ? ovDisplay.name : archNode.name;
+  const displayDesc = ovDisplay ? ovDisplay.description : archNode.shortDescription;
 
   return (
     <div
-      className={`group relative ${isDatabase ? 'rounded-2xl' : 'rounded-lg'} border ${
+      className={`group relative ${isDatabase ? 'rounded-2xl' : 'rounded-lg'} ${
+        isCoreHub ? 'border-2 border-[var(--yc-brand)]/40' : 'border'
+      } ${
         isDashed ? 'border-dashed' : 'border-solid'
       } bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-colors duration-150 ${ringClass} ${opacityClass}`}
       style={{ width }}
@@ -203,8 +267,8 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
               <CategoryIcon category={archNode.category} />
             </span>
             <div className="min-w-0">
-              <div className="text-[12.5px] font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">
-                {archNode.name}
+              <div className="text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+                {displayTitle}
               </div>
               {isTechOnlyStore && (
                 <div className="text-[10.5px] font-semibold text-[var(--yc-orange)] mt-0.5">
@@ -257,8 +321,8 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
           )}
         </div>
 
-        <p className="mt-1.5 text-[11.5px] leading-snug text-[var(--text-secondary)] line-clamp-1">
-          {archNode.shortDescription}
+        <p className="mt-1.5 text-[11.5px] leading-snug text-[var(--text-secondary)] line-clamp-3">
+          {displayDesc}
         </p>
       </div>
 

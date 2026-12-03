@@ -1,7 +1,7 @@
 [
   {
     "id": "snap-113d6733b-e516d30e7-2eb8f029a-0a32b29bf",
-    "generatedAt": "2026-12-03T08:21:27.642Z",
+    "generatedAt": "2026-12-03T09:24:22.161Z",
     "repositories": [
       {
         "id": "yantra-care",
@@ -38,7 +38,7 @@
       "endpoints": 55,
       "tables": 130,
       "events": 17,
-      "workflows": 26,
+      "workflows": 28,
       "failureScenarios": 13,
       "securityBoundaries": 6,
       "presentationScenes": 12,

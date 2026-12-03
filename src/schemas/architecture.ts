@@ -53,6 +53,9 @@ export const RelationshipTypeSchema = z.enum([
   'dependency',
   'deployment',
   'business_workflow',
+  'decision_path',
+  'exception_path',
+  'recovery_path',
 ]);
 
 export const SourceReferenceSchema = z.object({
@@ -241,6 +244,8 @@ export const WorkflowStepSchema = z.object({
   dataExchanged: z.string().min(1),
   protocol: z.string().min(1),
   stateTransition: z.string().optional(),
+  parallel: z.boolean().optional(),
+  verified: z.boolean().optional(),
   branches: z.array(WorkflowBranchSchema).optional(),
   sourceEvidence: z.string().min(1),
 });
@@ -267,6 +272,7 @@ export const BusinessWorkflowSchema = z.object({
       behavior: z.string().min(1),
       recovery: z.string().min(1),
       verified: z.boolean(),
+      originStepNumber: z.number().int().positive().optional(),
     })
   ),
   stateMachineMermaid: z.string().min(1),

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T08:21:27.642Z",
+  "generatedAt": "2026-12-03T09:24:22.161Z",
   "edition": "public",
   "repositories": [
     {
@@ -93,7 +93,7 @@
     "endpoints": 55,
     "tables": 130,
     "events": 17,
-    "workflows": 26,
+    "workflows": 28,
     "failureScenarios": 13,
     "securityBoundaries": 6,
     "presentationScenes": 12,

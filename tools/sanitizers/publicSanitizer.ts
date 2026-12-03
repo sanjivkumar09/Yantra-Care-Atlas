@@ -81,7 +81,7 @@ function sanitizeRepo(r: RepositoryMetadata): RepositoryMetadata {
   };
 }
 
-function sanitizeNode(n: ArchitectureNode): ArchitectureNode {
+function sanitizeNode(n: ArchitectureNode, publicEndpointPaths: Set<string>): ArchitectureNode {
   return {
     id: n.id,
     name: sanitizeText(n.name),
@@ -98,7 +98,14 @@ function sanitizeNode(n: ArchitectureNode): ArchitectureNode {
     outputs: n.outputs.map(sanitizeText),
     dependencies: [...n.dependencies],
     dependents: [...n.dependents],
-    relatedEndpoints: n.relatedEndpoints.filter((p) => !p.includes('/debug') && !p.includes('/admin/')),
+    relatedEndpoints: n.relatedEndpoints.filter(
+      (p) =>
+        !p.includes('/debug') &&
+        !p.includes('/admin/') &&
+        !p.includes('/tems/') &&
+        !p.includes('reset-for-testing') &&
+        (publicEndpointPaths.size === 0 || publicEndpointPaths.has(p) || p.startsWith('/api/'))
+    ),
     relatedEntities: [...n.relatedEntities],
     relatedEvents: [...n.relatedEvents],
     securityConsiderations: n.securityConsiderations.map(sanitizeText),
@@ -235,12 +242,14 @@ function sanitizeWorkflow(w: BusinessWorkflow, validNodeIds: Set<string>): Busin
         dataExchanged: sanitizeText(s.dataExchanged),
         protocol: sanitizeText(s.protocol),
         stateTransition: s.stateTransition ? sanitizeText(s.stateTransition) : undefined,
+        parallel: s.parallel,
+        verified: s.verified,
         branches: s.branches?.map((b) => ({
           condition: sanitizeText(b.condition),
           targetStepIndex: b.targetStepIndex,
           outcome: b.outcome,
           description: sanitizeText(b.description),
-          verified: b.verified,
+          verified: Boolean(b.verified),
         })),
         sourceEvidence: 'Verified in source repository (details in Local Edition)',
       })),
@@ -249,7 +258,8 @@ function sanitizeWorkflow(w: BusinessWorkflow, validNodeIds: Set<string>): Busin
       trigger: sanitizeText(b.trigger),
       behavior: sanitizeText(b.behavior),
       recovery: sanitizeText(b.recovery),
-      verified: b.verified,
+      verified: Boolean(b.verified),
+      originStepNumber: b.originStepNumber,
     })),
     stateMachineMermaid: sanitizeText(w.stateMachineMermaid),
     sequenceMermaid: sanitizeText(w.sequenceMermaid),
@@ -336,9 +346,23 @@ function sanitizePresentationScene(ps: PresentationScene, validNodeIds: Set<stri
  * internal symbols, authorization internals, debug routes, and operational runbook specifics.
  */
 export function sanitizeSnapshotForPublic(snapshot: AtlasSnapshot): AtlasSnapshot {
+  const publicEndpoints = snapshot.endpoints
+    .filter(
+      (ep) =>
+        ep.visibility === 'public' &&
+        !ep.path.includes('/api/debug') &&
+        !ep.path.includes('reset-for-testing') &&
+        !ep.path.startsWith('/admin/') &&
+        !ep.path.startsWith('/api/admin/') &&
+        !ep.path.startsWith('/api/tems/')
+    )
+    .map(sanitizeEndpoint);
+
+  const publicEndpointPaths = new Set(publicEndpoints.map((ep) => ep.path));
+
   const publicNodes = snapshot.nodes
     .filter((n) => n.visibility === 'public')
-    .map(sanitizeNode);
+    .map((n) => sanitizeNode(n, publicEndpointPaths));
 
   const publicNodeIds = new Set(publicNodes.map((n) => n.id));
 
@@ -351,17 +375,6 @@ export function sanitizeSnapshotForPublic(snapshot: AtlasSnapshot): AtlasSnapsho
     )
     .map(sanitizeEdge);
 
-  const publicEndpoints = snapshot.endpoints
-    .filter(
-      (ep) =>
-        ep.visibility === 'public' &&
-        !ep.path.includes('/api/debug') &&
-        !ep.path.includes('reset-for-testing') &&
-        !ep.path.startsWith('/admin/') &&
-        !ep.path.startsWith('/api/admin/')
-    )
-    .map(sanitizeEndpoint);
-
   const publicTables = snapshot.tables
     .filter((t) => t.visibility === 'public')
     .map(sanitizeTable);
@@ -371,12 +384,12 @@ export function sanitizeSnapshotForPublic(snapshot: AtlasSnapshot): AtlasSnapsho
     .map(sanitizeEvent);
 
   const publicWorkflows = snapshot.workflows
-    .filter((w) => w.visibility !== 'local_only')
+    .filter((w) => w.visibility === 'public')
     .map((w) => sanitizeWorkflow(w, publicNodeIds))
     .filter((w) => w.steps.length > 0);
 
   const publicFailureScenarios = snapshot.failureScenarios
-    .filter((fs) => fs.visibility !== 'local_only' && publicNodeIds.has(fs.targetNodeId))
+    .filter((fs) => fs.visibility === 'public' && publicNodeIds.has(fs.targetNodeId))
     .map((fs) => sanitizeFailureScenario(fs, publicNodeIds));
 
   const publicSecurity = snapshot.securityBoundaries
@@ -384,11 +397,11 @@ export function sanitizeSnapshotForPublic(snapshot: AtlasSnapshot): AtlasSnapsho
     .map(sanitizeSecurityBoundary);
 
   const publicDeployment = snapshot.deploymentStages
-    .filter((ds) => ds.visibility !== 'local_only')
+    .filter((ds) => ds.visibility === 'public')
     .map(sanitizeDeploymentStage);
 
   const publicScenes = snapshot.presentationScenes
-    .filter((ps) => ps.visibility !== 'local_only')
+    .filter((ps) => ps.visibility === 'public')
     .map((ps) => sanitizePresentationScene(ps, publicNodeIds));
 
   return {

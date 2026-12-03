@@ -11,24 +11,28 @@ export interface LayoutNodeInput {
 }
 
 const OVERVIEW_COORDS_RIGHT: Record<string, { x: number; y: number }> = {
-  // Customer zone
-  'app-customer-flutter': { x: 40, y: 54 },
-  'app-web-portal': { x: 40, y: 174 },
-  // Technician & Technician-Only Store zone
-  'app-tech-flutter': { x: 40, y: 344 },
-  'mod-tech-store': { x: 40, y: 468 },
-  // Admin, Edge Infra & ERP zone
-  'app-admin-panel': { x: 376, y: 54 },
-  'app-tems': { x: 376, y: 174 },
-  'group-infra': { x: 376, y: 344 },
-  'app-yantra-erp': { x: 376, y: 468 },
-  // Core Backend Platform (central orchestration)
-  'api-core': { x: 716, y: 224 },
-  'worker-core': { x: 716, y: 374 },
-  // Data & External integrations
-  'db-mysql-primary': { x: 1056, y: 112 },
-  'infra-redis': { x: 1056, y: 256 },
-  'group-external': { x: 1056, y: 416 },
+  // Customer Experience
+  'app-customer-flutter': { x: 40, y: 48 },
+  'app-web-portal': { x: 40, y: 158 },
+  // Technician Operations
+  'app-tech-flutter': { x: 40, y: 332 },
+  'mod-tech-store': { x: 40, y: 452 },
+  // Administration
+  'app-admin-panel': { x: 460, y: 48 },
+  'app-tems': { x: 460, y: 158 },
+  // Hosting & Delivery (distinct boundary)
+  'group-infra': { x: 460, y: 332 },
+  // ERP & Commerce (distinct boundary)
+  'app-yantra-erp': { x: 460, y: 482 },
+  // Core Platform (central orchestration hub)
+  'api-core': { x: 895, y: 168 },
+  // Background Processing (distinct boundary)
+  'worker-core': { x: 895, y: 376 },
+  // Data & Persistence
+  'db-mysql-primary': { x: 1320, y: 98 },
+  'infra-redis': { x: 1320, y: 210 },
+  // External Integrations (distinct boundary)
+  'group-external': { x: 1320, y: 394 },
 };
 
 export const OVERVIEW_C4_ZONES_RIGHT: {
@@ -39,12 +43,15 @@ export const OVERVIEW_C4_ZONES_RIGHT: {
   width: number;
   height: number;
 }[] = [
-  { id: 'zone-customer', label: 'Customer Apps', x: 20, y: 14, width: 288, height: 270 },
-  { id: 'zone-tech', label: 'Technician & Store', x: 20, y: 304, width: 288, height: 276 },
-  { id: 'zone-admin', label: 'Administration', x: 356, y: 14, width: 288, height: 270 },
-  { id: 'zone-erp', label: 'Hosting & ERP', x: 356, y: 304, width: 288, height: 276 },
-  { id: 'zone-core', label: 'Core Platform', x: 696, y: 180, width: 288, height: 312 },
-  { id: 'zone-data', label: 'Data & Integrations', x: 1036, y: 64, width: 292, height: 476 },
+  { id: 'zone-customer', label: 'Customer Experience', x: 20, y: 12, width: 290, height: 254 },
+  { id: 'zone-tech', label: 'Technician Operations', x: 20, y: 296, width: 290, height: 282 },
+  { id: 'zone-admin', label: 'Administration', x: 440, y: 12, width: 290, height: 254 },
+  { id: 'zone-hosting', label: 'Hosting & Delivery', x: 440, y: 296, width: 290, height: 126 },
+  { id: 'zone-erp', label: 'ERP & Commerce', x: 440, y: 446, width: 290, height: 132 },
+  { id: 'zone-core', label: 'Core Platform', x: 875, y: 126, width: 302, height: 168 },
+  { id: 'zone-worker', label: 'Background Processing', x: 875, y: 332, width: 302, height: 152 },
+  { id: 'zone-data', label: 'Data & Persistence', x: 1300, y: 62, width: 290, height: 256 },
+  { id: 'zone-external', label: 'External Integrations', x: 1300, y: 356, width: 290, height: 146 },
 ];
 
 const OVERVIEW_COORDS_DOWN: Record<string, { x: number; y: number }> = {
@@ -124,9 +131,9 @@ export async function computeElkLayout(
     layoutOptions: {
       'elk.algorithm': 'layered',
       'elk.direction': direction,
-      'elk.spacing.nodeNode': '40',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '82',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '36',
+      'elk.spacing.nodeNode': '48',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '114',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '44',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
@@ -134,8 +141,8 @@ export async function computeElkLayout(
     },
     children: nodes.map((n) => ({
       id: n.id,
-      width: n.measured?.width ?? 236,
-      height: n.measured?.height ?? 84,
+      width: n.measured?.width ?? 254,
+      height: n.measured?.height ?? 148,
     })),
     edges: validEdges.map((e) => ({
       id: e.id,

@@ -21,10 +21,14 @@ function SwimlaneBandComponent({ data }: NodeProps) {
       }}
       className="border-b border-[var(--border-subtle)] flex items-stretch pointer-events-none select-none"
     >
-      <div className="w-[168px] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 px-3 flex items-center">
-        <span className="text-[12px] font-semibold text-[var(--text-secondary)] leading-snug">
-          {d.label}
-        </span>
+      <div
+        className={`w-[168px] shrink-0 border-r border-[var(--border-subtle)] px-3 flex items-center transition-colors ${
+          d.isActiveLane
+            ? 'bg-[var(--yc-orange-soft)] text-[var(--yc-orange)]'
+            : 'bg-[var(--bg-panel)]/70 text-[var(--text-secondary)]'
+        }`}
+      >
+        <span className="text-[12px] font-semibold leading-snug">{d.label}</span>
       </div>
       <div className="flex-1" />
     </div>
@@ -35,8 +39,12 @@ export const SwimlaneBandNode = memo(SwimlaneBandComponent);
 
 function BpmnNodeComponent({ data }: NodeProps) {
   const d = data as BpmnNodeData;
-  const { inspection, isActiveStep, isSelected, highlightDimmed } = d;
-  const { kind, title, stepNumber, stateTransition, verified } = inspection;
+  const { inspection, isActiveStep, isSelected, highlightDimmed, orientation = 'RIGHT' } = d;
+  const { kind, title, stepNumber, stateTransition, verificationStatus } = inspection;
+
+  const isDown = orientation === 'DOWN';
+  const entryPos = isDown ? Position.Top : Position.Left;
+  const exitPos = isDown ? Position.Bottom : Position.Right;
 
   const activeRing = isActiveStep
     ? 'border-[var(--yc-orange)] ring-2 ring-[var(--yc-orange)]/25'
@@ -52,20 +60,18 @@ function BpmnNodeComponent({ data }: NodeProps) {
       <div
         data-testid={`bpmn-node-${inspection.id}`}
         className={`relative px-3.5 py-2 rounded-full border bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] flex items-center gap-2 transition-colors ${
-          isStart
-            ? 'border-[var(--yc-teal)]'
-            : 'border-[var(--yc-success)] border-2'
+          isStart ? 'border-[var(--yc-teal)]' : 'border-[var(--yc-success)] border-2'
         } ${isSelected ? 'ring-2 ring-[var(--yc-blue)]/30' : ''} ${opacity}`}
-        style={{ maxWidth: 164 }}
+        style={{ maxWidth: 184 }}
       >
-        <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
+        <Handle id="top" type="target" position={entryPos} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
         {isStart ? (
           <PlayCircle className="w-4 h-4 text-[var(--yc-teal)] shrink-0" />
         ) : (
           <CheckCircle2 className="w-4 h-4 text-[var(--yc-success)] shrink-0" />
         )}
         <span className="text-[12px] font-medium leading-tight">{title}</span>
-        <Handle type="source" position={Position.Right} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
+        <Handle id="bottom" type="source" position={exitPos} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
       </div>
     );
   }
@@ -75,9 +81,9 @@ function BpmnNodeComponent({ data }: NodeProps) {
       <div
         data-testid={`bpmn-node-${inspection.id}`}
         className={`relative px-3 py-2 rounded-lg border border-dashed bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] flex items-start gap-2 transition-colors ${activeRing} ${opacity}`}
-        style={{ width: 176 }}
+        style={{ width: 190 }}
       >
-        <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
+        <Handle id="top" type="target" position={entryPos} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
         <span className="mt-0.5 inline-flex items-center justify-center w-5 h-5 rounded bg-[var(--yc-warning-soft)] text-[var(--yc-warning)] shrink-0">
           <GitBranch className="w-3.5 h-3.5" />
         </span>
@@ -109,22 +115,21 @@ function BpmnNodeComponent({ data }: NodeProps) {
           <div className="text-[11.5px] font-medium leading-snug text-[var(--text-primary)]">
             {title}
           </div>
-          {!verified && (
-            <div className="text-[10px] text-[var(--text-muted)] mt-0.5">Inferred</div>
+          {verificationStatus !== 'Verified' && (
+            <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{verificationStatus}</div>
           )}
         </div>
       </div>
     );
   }
 
-  // Standard BPMN Process Stage Rectangle — calm, crisp, readable full title wrapping naturally
   return (
     <div
       data-testid={`bpmn-node-${inspection.id}`}
       className={`relative rounded-lg border bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-colors ${activeRing} ${opacity}`}
-      style={{ width: 228 }}
+      style={{ width: 232 }}
     >
-      <Handle type="target" position={Position.Left} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
+      <Handle id="top" type="target" position={entryPos} className="!w-2 !h-2 !bg-[var(--border-strong)]" />
       <div
         className="absolute left-0 top-0 bottom-0 w-1 rounded-l-lg"
         style={{
@@ -136,8 +141,10 @@ function BpmnNodeComponent({ data }: NodeProps) {
           <span className="text-[11px] font-semibold text-[var(--yc-blue)]">
             Stage {stepNumber}
           </span>
-          {!verified && (
-            <span className="text-[10px] font-medium text-[var(--text-muted)]">Inferred</span>
+          {verificationStatus !== 'Verified' && (
+            <span className="text-[10px] font-medium text-[var(--text-muted)]">
+              {verificationStatus}
+            </span>
           )}
         </div>
         <div className="text-[13px] font-semibold leading-snug text-[var(--text-primary)]">

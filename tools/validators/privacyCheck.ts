@@ -19,6 +19,8 @@ const CHECK_RULES: { name: string; pattern: RegExp }[] = [
   { name: 'Private key block', pattern: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g },
   { name: 'Debug endpoint exposed in public artifact', pattern: /\/api\/debug\//g },
   { name: 'Admin internal endpoint exposed in public artifact', pattern: /\/admin\/api\//g },
+  { name: 'TEMS internal endpoint exposed in public artifact', pattern: /\/api\/tems\//g },
+  { name: 'Test reset route exposed in public artifact', pattern: /reset-for-testing/g },
   { name: 'Local-only visibility leaked', pattern: /"visibility"\s*:\s*"local_only"/g },
   { name: 'Local edition marker in public artifact', pattern: /"edition"\s*:\s*"local"/g },
   { name: 'Line range leaked into public snapshot', pattern: /"lineRange"\s*:\s*"L\d+/g },
@@ -33,7 +35,7 @@ export function scanDirectoryForPrivacy(targetDir: string): PrivacyViolation[] {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (/\.(json|js|html|css|txt|md)$/i.test(entry.name)) {
+      } else if (/\.(json|js|html|css|txt|md|svg)$/i.test(entry.name)) {
         if (entry.name.endsWith('.map')) {
           violations.push({
             file: path.relative(process.cwd(), full).replace(/\\/g, '/'),

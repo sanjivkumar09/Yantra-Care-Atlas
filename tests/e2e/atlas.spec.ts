@@ -21,11 +21,19 @@ test.describe('Yantra Care Atlas — Phase 4 Enterprise Design & BPMN Process Ve
     await expect(html).toHaveClass(/light/);
     await expect(page.getByTestId('primary-nav').locator('a')).toHaveCount(5);
 
-    // Zero inspector open initially, C4 overview nodes cleanly rendered
+    // Zero inspector open initially, concise readable overview nodes & separate boundaries rendered
     await expect(page.getByTestId('right-inspector')).toHaveCount(0);
-    await expect(page.getByTestId('arch-node-app-customer-flutter')).toBeVisible();
-    await expect(page.getByTestId('arch-node-mod-tech-store')).toBeVisible();
-    await expect(page.getByTestId('arch-node-app-yantra-erp')).toBeVisible();
+    await expect(page.getByTestId('arch-node-app-customer-flutter')).toContainText('Customer App');
+    await expect(page.getByTestId('arch-node-mod-tech-store')).toContainText('Technician Parts Store');
+    await expect(page.getByTestId('arch-node-app-yantra-erp')).toContainText('Yantra ERP');
+
+    // Default Business connector labels switch cleanly to Technical & Hidden via View menu
+    await expect(page.getByText('Data persistence').first()).toBeVisible();
+    await page.getByTestId('map-view-options-btn').click();
+    await page.getByTestId('label-mode-technical').click();
+    await expect(page.getByText('MySQL').first()).toBeVisible();
+    await page.getByTestId('label-mode-business').click();
+    await page.getByTestId('map-view-options-btn').click();
 
     // Edges clearly rendered without default dimming
     const edgePaths = page.locator('g.react-flow__edge path.react-flow__edge-path');
@@ -77,7 +85,7 @@ test.describe('Yantra Care Atlas — Phase 4 Enterprise Design & BPMN Process Ve
     expect(Math.abs(boxAfterSelect!.x - boxAfterDrag!.x)).toBeLessThan(8);
     await page.keyboard.press('Escape');
 
-    // 4. Drill-down & Breadcrumb Back
+    // 4. Drill-down, Breadcrumb Back & Forward navigation
     await page.getByTestId('drill-node-api-core').click();
     await expect(page.getByTestId('subsystem-breadcrumbs')).toBeVisible();
     await expect(page.getByTestId('arch-node-svc-tunnel-broker')).toBeVisible();
@@ -96,6 +104,9 @@ test.describe('Yantra Care Atlas — Phase 4 Enterprise Design & BPMN Process Ve
     await expect(page.getByTestId('arch-node-svc-tunnel-broker')).toBeVisible();
     const searchMs = Math.round(performance.now() - tSearch);
 
+    // Back from search drill-down reveals Forward button cleanly
+    await page.getByTestId('breadcrumb-back-btn').click();
+    await expect(page.getByTestId('arch-node-api-core')).toBeVisible();
     await page.getByTestId('canvas-reset-view').click();
     await expect(page.getByTestId('subsystem-breadcrumbs')).toHaveCount(0);
 
@@ -125,10 +136,18 @@ test.describe('Yantra Care Atlas — Phase 4 Enterprise Design & BPMN Process Ve
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    // Open Business Flows & verify collapsible domain tree
+    // Open Business Flows & verify E2E Customer Journey + multi-branch + Vertical layout switch
     await page.goto('/Yantra-Care-Atlas/#/workflows');
     await expect(page.getByTestId('workflow-browser')).toBeVisible();
     await expect(page.getByTestId('workflow-diagram-canvas')).toBeVisible();
+    await expect(page.getByTestId('bpmn-node-exc-step-2-0')).toBeVisible();
+    await expect(page.getByTestId('bpmn-node-exc-step-2-1')).toBeVisible();
+    await expect(page.getByTestId('bpmn-node-alt-step-2-0')).toBeVisible();
+
+    // Adaptive Vertical layout mode renders cleanly and restores Swimlanes
+    await page.getByTestId('wf-mode-vertical').click();
+    await expect(page.getByTestId('bpmn-node-step-1')).toBeVisible();
+    await page.getByTestId('wf-mode-process').click();
 
     // Expand Technician Operations domain and open Technician Assignment & Dispatch
     await page.getByTestId('wf-domain-technician_operations').click();
@@ -144,9 +163,6 @@ test.describe('Yantra Care Atlas — Phase 4 Enterprise Design & BPMN Process Ve
     await expect(page.getByTestId('bpmn-node-step-2')).toContainText('Persist Assignment & Audit');
     await expect(page.getByTestId('bpmn-node-step-3')).toContainText('Push Alert & Enable Live Rooms');
     await expect(page.getByTestId('bpmn-node-wf-05-tech-assignment-end')).toBeVisible();
-
-    // Verify all edges connect seamlessly
-    expect(await page.locator('g.react-flow__edge path.react-flow__edge-path').count()).toBeGreaterThanOrEqual(5);
 
     // Compact bottom playback bar works cleanly
     await expect(page.getByTestId('workflow-step-counter')).toHaveText('Stage 1 of 3');

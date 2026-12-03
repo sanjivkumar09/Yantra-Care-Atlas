@@ -1,18 +1,35 @@
 import type { AtlasSnapshot, ArchitectureEdge, ArchitectureNode } from '../types/architecture';
 
-export type ExportScope = 'ecosystem' | 'subsystem' | 'workflow' | 'database' | 'presentation';
+export type ExportScope =
+  | 'ecosystem'
+  | 'subsystem'
+  | 'workflow'
+  | 'sequence'
+  | 'database'
+  | 'infrastructure'
+  | 'presentation';
+
+export interface VectorExportOptions {
+  title: string;
+  transparentBg?: boolean;
+  theme?: 'light' | 'dark';
+  includeTitle?: boolean;
+  includeLegend?: boolean;
+  labelMode?: 'business' | 'technical';
+}
 
 export function buildVectorDiagramSvg(
   nodes: ArchitectureNode[],
   edges: ArchitectureEdge[],
-  options: { title: string; transparentBg?: boolean }
+  options: VectorExportOptions
 ): string {
   const cols = 4;
   const boxW = 240;
   const boxH = 88;
   const gapX = 56;
-  const gapY = 52;
+  const gapY = 56;
   const pad = 40;
+  const topOffset = options.includeTitle !== false ? 42 : 10;
 
   const pos = new Map<string, { x: number; y: number }>();
   nodes.forEach((n, idx) => {
@@ -20,13 +37,24 @@ export function buildVectorDiagramSvg(
     const row = Math.floor(idx / cols);
     pos.set(n.id, {
       x: pad + col * (boxW + gapX),
-      y: pad + 36 + row * (boxH + gapY),
+      y: pad + topOffset + row * (boxH + gapY),
     });
   });
 
   const rows = Math.max(1, Math.ceil(nodes.length / cols));
-  const width = pad * 2 + Math.min(cols, Math.max(1, nodes.length)) * boxW + (Math.min(cols, Math.max(1, nodes.length)) - 1) * gapX;
-  const height = pad * 2 + 36 + rows * boxH + (rows - 1) * gapY;
+  const width =
+    pad * 2 +
+    Math.min(cols, Math.max(1, nodes.length)) * boxW +
+    (Math.min(cols, Math.max(1, nodes.length)) - 1) * gapX;
+  const legendSpace = options.includeLegend ? 42 : 0;
+  const height = pad * 2 + topOffset + rows * boxH + (rows - 1) * gapY + legendSpace;
+
+  const isDark = options.theme === 'dark';
+  const cardFill = isDark ? '#1C1F24' : '#FFFFFF';
+  const cardStroke = isDark ? '#2C313A' : '#CBD5E1';
+  const titleColor = isDark ? '#EEF0F3' : '#0E395B';
+  const bodyColor = isDark ? '#B0B7C3' : '#4B5563';
+  const canvasFill = isDark ? '#121417' : '#F8FAFC';
 
   const layerColor: Record<string, string> = {
     customer: '#1D6FA5',
@@ -53,7 +81,16 @@ export function buildVectorDiagramSvg(
       const x2 = b.x;
       const y2 = b.y + boxH / 2;
       const cx = (x1 + x2) / 2;
-      return `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="#64748B" stroke-width="1.4" stroke-opacity="0.6" marker-end="url(#arrow)" />`;
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+      const edgeText =
+        options.labelMode === 'technical'
+          ? e.protocol.split(' ')[0]
+          : e.trigger.slice(0, 22);
+      return `<g>
+        <path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="#64748B" stroke-width="1.4" stroke-opacity="0.7" marker-end="url(#arrow)" />
+        <text x="${mx}" y="${my - 4}" text-anchor="middle" fill="${bodyColor}" font-family="Inter, sans-serif" font-size="9.5">${escapeXml(edgeText)}</text>
+      </g>`;
     })
     .join('\n');
 
@@ -62,18 +99,27 @@ export function buildVectorDiagramSvg(
       const p = pos.get(n.id)!;
       const accent = layerColor[n.layer] || '#1D6FA5';
       return `<g transform="translate(${p.x}, ${p.y})">
-        <rect width="${boxW}" height="${boxH}" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+        <rect width="${boxW}" height="${boxH}" rx="8" fill="${cardFill}" stroke="${cardStroke}" stroke-width="1.2" />
         <rect width="${boxW}" height="4" rx="2" fill="${accent}" />
-        <text x="12" y="26" fill="#111827" font-family="Inter, sans-serif" font-size="12" font-weight="600">${escapeXml(n.name.slice(0, 32))}</text>
+        <text x="12" y="26" fill="${titleColor}" font-family="Inter, sans-serif" font-size="12" font-weight="600">${escapeXml(n.name.slice(0, 32))}</text>
         <text x="12" y="44" fill="${accent}" font-family="Inter, sans-serif" font-size="10.5" font-weight="500">${escapeXml(n.layer.toUpperCase())}</text>
-        <text x="12" y="64" fill="#4B5563" font-family="Inter, sans-serif" font-size="10">${escapeXml(n.shortDescription.slice(0, 38))}</text>
+        <text x="12" y="64" fill="${bodyColor}" font-family="Inter, sans-serif" font-size="10">${escapeXml(n.shortDescription.slice(0, 38))}</text>
       </g>`;
     })
     .join('\n');
 
   const bgRect = options.transparentBg
     ? ''
-    : `<rect width="100%" height="100%" fill="#F8FAFC" />`;
+    : `<rect width="100%" height="100%" fill="${canvasFill}" />`;
+
+  const titleEl =
+    options.includeTitle !== false
+      ? `<text x="${pad}" y="30" fill="${titleColor}" font-family="Inter, sans-serif" font-size="15" font-weight="700">${escapeXml(options.title)}</text>`
+      : '';
+
+  const legendEl = options.includeLegend
+    ? `<text x="${pad}" y="${height - 16}" fill="${bodyColor}" font-family="Inter, sans-serif" font-size="10.5">Legend: Blue = Customer/Core · Orange = Technician · Teal = ERP/Data · Gray = Edge/External</text>`
+    : '';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
@@ -83,9 +129,10 @@ export function buildVectorDiagramSvg(
     </marker>
   </defs>
   ${bgRect}
-  <text x="${pad}" y="28" fill="#0E395B" font-family="Inter, sans-serif" font-size="15" font-weight="700">${escapeXml(options.title)}</text>
+  ${titleEl}
   ${edgePaths}
   ${nodeBoxes}
+  ${legendEl}
 </svg>`;
 }
 
