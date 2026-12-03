@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "edition": "public",
-  "generatedAt": "2026-12-03T09:24:22.161Z",
+  "generatedAt": "2026-12-03T10:00:44.458Z",
   "repositories": [
     {
       "id": "yantra-care",
@@ -1986,7 +1986,7 @@
       "zoomLevel": 2,
       "parentId": "api-core",
       "shortDescription": "Multi-provider AI repair triage, read-only SQL customer lookup tools, 7-layer knowledge engine, and response hardening.",
-      "detailedDescription": "Modular intelligence engine (backend/services/yani/) supporting English/Hindi/Hinglish repair diagnostics, safety hazard detection, read-only customer booking/payment tools with IDOR checks, and Gemini -> Groq -> Deterministic zero-hallucination failover.",
+      "detailedDescription": "Modular intelligence engine (YANI modular intelligence subsystem) supporting English/Hindi/Hinglish repair diagnostics, safety hazard detection, read-only customer booking/payment tools with IDOR checks, and Gemini -> Groq -> Deterministic zero-hallucination failover.",
       "responsibilities": [
         "Multi-turn session context & entity tracking",
         "Electrical safety hazard detection",
@@ -3349,7 +3349,7 @@
       "zoomLevel": 2,
       "parentId": "infra-pm2",
       "shortDescription": "Flock-locked bash pipeline: preflight -> backup -> npm ci -> migrations -> PM2 cutover -> readiness & heartbeat verification.",
-      "detailedDescription": "deploy/deploy.sh and deploy/rollback.sh automate release cutovers with flock concurrency protection, RAM/disk/HDD mount checks, pre-deploy gzipped mysqldump + SHA-256 verification, SQL migrations, /health/ready verification, worker heartbeat verification, and automatic rollback when schema changes are rollback-safe.",
+      "detailedDescription": "automated deployment pipeline and automated rollback script automate release cutovers with flock concurrency protection, RAM/disk/HDD mount checks, pre-deploy gzipped mysqldump + SHA-256 verification, SQL migrations, /health/ready verification, worker heartbeat verification, and automatic rollback when schema changes are rollback-safe.",
       "responsibilities": [
         "Pre-deploy resource & DB/Redis checks",
         "Verified pre-deploy MySQL backup",
@@ -4076,7 +4076,7 @@
       "relationshipType": "deployment",
       "protocol": "PM2 Fork Supervision",
       "dataExchanged": "Process lifecycle, env injection (DISABLE_CRONS=true), memory limits",
-      "trigger": "Server boot or deploy/deploy.sh cutover",
+      "trigger": "Server boot or automated deployment pipeline cutover",
       "workflows": [
         "wf-25-automated-deployment",
         "wf-26-deploy-recovery"
@@ -4093,7 +4093,7 @@
       "relationshipType": "deployment",
       "protocol": "PM2 Fork Supervision",
       "dataExchanged": "Worker process lifecycle & 384MB V8 heap limit",
-      "trigger": "Server boot or deploy/deploy.sh cutover",
+      "trigger": "Server boot or automated deployment pipeline cutover",
       "workflows": [
         "wf-25-automated-deployment",
         "wf-26-deploy-recovery"
@@ -23231,14 +23231,16 @@
           "trigger": "TextBee or Twilio fails to respond within 10s",
           "behavior": "OTP request returns error without creating valid session.",
           "recovery": "Customer retries OTP or uses Google Sign-In / email password.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         },
         {
           "title": "Token Revoked on Logout / Password Reset",
           "trigger": "User calls /api/auth/logout or resets password",
           "behavior": "Redis revocation list blocks reused access JWT; Socket.IO emits session_revoked.",
           "recovery": "Customer re-authenticates to obtain fresh token_version.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 3
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Unauthenticated\n  Unauthenticated --> Authenticating: Submit Credentials / OAuth / OTP\n  Authenticating --> Authenticated: Verified & Active\n  Authenticating --> Unauthenticated: 401 Invalid / Rate Limited\n  Authenticated --> Revoked: Logout or Password Change\n  Revoked --> Unauthenticated",
@@ -23317,7 +23319,8 @@
           "trigger": "Customer mentions spark, smoke, burning smell, or shock",
           "behavior": "YANI immediately surfaces electrical safety disconnect guidance and suggests technician booking.",
           "recovery": "Customer transitions to booking form with prefilled appliance context.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 3
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> BrowsingCatalog\n  BrowsingCatalog --> TriageWithYANI: Ask Question\n  TriageWithYANI --> BrowsingCatalog: Select Service\n  BrowsingCatalog --> ServiceabilityCheck: Proceed to Book",
@@ -23395,7 +23398,8 @@
           "trigger": "bookingAllowed === false",
           "behavior": "Booking submission is blocked both in UI and server-side createBooking().",
           "recovery": "Customer logs demand for expansion tracking or switches address to an active district.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> CheckingLocation\n  CheckingLocation --> Serviceable: Active District\n  CheckingLocation --> Unserviceable: Inactive / Retired District\n  Unserviceable --> DemandLogged: Log Demand",
@@ -23570,7 +23574,8 @@
           "trigger": "Assigned technician unavailable or reschedule requested",
           "behavior": "Admin invokes POST /api/inspection/reassign to transfer job to another approved technician.",
           "recovery": "Previous technician loses booking room access on next check; new technician receives FCM alert.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Confirmed\n  Confirmed --> Assigned: Admin Assigns Approved Tech\n  Assigned --> Reassigned: Admin Reassigns\n  Reassigned --> Assigned\n  Assigned --> Inspecting: Tech Starts Inspection",
@@ -23650,7 +23655,8 @@
           "trigger": "Admin calls POST /api/inspection/request-reinspection",
           "behavior": "Technician receives notification to capture clearer diagnosis media.",
           "recovery": "Technician resubmits inspection payload.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 3
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Assigned\n  Assigned --> Inspecting: Start Inspection\n  Inspecting --> Submitted: Upload Photos/Notes\n  Submitted --> Approved: Admin Approves\n  Submitted --> ReinspectionRequired: Admin Rejects",
@@ -23723,7 +23729,8 @@
           "trigger": "Client calls create-checkout-session before admin finalizes bill",
           "behavior": "Server fails closed — never falls back to estimated_cost.",
           "recovery": "Admin finalizes bill first, then customer initiates checkout.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> RepairInProgress\n  RepairInProgress --> BillFinalized: Admin Finalizes Bill\n  BillFinalized --> Completed: Payment Verified",
@@ -23805,7 +23812,8 @@
           "trigger": "App verify and Razorpay webhook run concurrently",
           "behavior": "SELECT ... FOR UPDATE and webhook_events deduplicate cleanly without double credit.",
           "recovery": "Both callers receive idempotent success.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 4
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> OrderCreated\n  OrderCreated --> CheckoutOpen\n  CheckoutOpen --> VerifiedPaid: HMAC Valid & Row Locked\n  CheckoutOpen --> PendingRecovery: App Closed / Network Drop",
@@ -23876,7 +23884,8 @@
           "trigger": "Razorpay reports failed/cancelled payment",
           "behavior": "Booking stays unpaid/pending without corrupting state; customer can re-attempt checkout.",
           "recovery": "Retry order creation cleanly.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 3
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Interrupted\n  Interrupted --> Reconciling: Webhook or /reconcile\n  Reconciling --> Paid: Captured at Razorpay\n  Reconciling --> RetryCheckout: Failed / Unpaid",
@@ -24004,7 +24013,8 @@
           "trigger": "User attempts joinSupportTicket for another customer’s ticket",
           "behavior": "canJoinSupportTicket returns false and blocks room subscription.",
           "recovery": "Only ticket owner or admin/staff can subscribe.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Open\n  Open --> InProgress: Admin Reply\n  InProgress --> Resolved: Admin Closes Ticket",
@@ -24078,7 +24088,8 @@
           "trigger": "Pending technician calls /api/technicians/my-bookings or /store/*",
           "behavior": "requireApprovedTechnician middleware returns 403; app routes to WaitingForApprovalScreen.",
           "recovery": "Technician completes KYC and awaits TEMS approval.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 3
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> PendingReview\n  PendingReview --> Approved: TEMS Approves KYC\n  PendingReview --> Rejected: TEMS Rejects KYC\n  Rejected --> PendingReview: Resubmit Profile/KYC",
@@ -24151,7 +24162,8 @@
           "trigger": "Timestamp skew > 60s or reused nonce within 120s",
           "behavior": "TunnelBroker rejects upgrade with HTTP 401 and destroys socket.",
           "recovery": "CloudConnector regenerates fresh timestamp/nonce and reconnects.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 3
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> PendingPairing\n  PendingPairing --> ActiveOffline: Enrolled / Paired\n  ActiveOffline --> Connected: WSS Handshake Valid\n  Connected --> ActiveOffline: WS Close -> Drain Queue on Reconnect",
@@ -24210,7 +24222,8 @@
           "trigger": "Requested deduction exceeds available warehouse stock",
           "behavior": "Transaction rejects mutation with validation error.",
           "recovery": "Shopkeeper records purchase/GRN or adjusts quantity.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Created\n  Created --> InStock: GRN / Positive Adjustment\n  InStock --> LowStock: Sales / Marketplace Consumption\n  LowStock --> OutOfStock: Available == 0",
@@ -24269,7 +24282,8 @@
           "trigger": "listing.isPublished set to false",
           "behavior": "Quote and reservation fail immediately even if technician cached an old product ID.",
           "recovery": "Catalog sync removes or marks item unavailable.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> InternalOnly\n  InternalOnly --> TechnicianPublished: isPublished = true\n  TechnicianPublished --> InternalOnly: Shopkeeper Unpublishes",
@@ -24350,7 +24364,8 @@
           "trigger": "WSS closes before all pages complete",
           "behavior": "Job transitions to RETRYING (up to max_attempts=3) or FAILED.",
           "recovery": "Admin retries via POST /sync-jobs/:jobId/retry once store is online.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> QUEUED\n  QUEUED --> RUNNING: Acquire Lease\n  RUNNING --> COMPLETED: All Pages Synced\n  RUNNING --> RETRYING: Tunnel Drop (attempts < 3)\n  RETRYING --> RUNNING\n  RETRYING --> FAILED: Max Attempts Reached",
@@ -24409,7 +24424,8 @@
           "trigger": "Customer JWT calls /api/technicians/store/products",
           "behavior": "roleCheck([\"technician\"]) blocks request with HTTP 403.",
           "recovery": "Technician store remains strictly isolated to approved technicians.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> FetchingCatalog\n  FetchingCatalog --> LiveConfirmed: Store Online & Sync <= 15m\n  FetchingCatalog --> StaleOrCached: Store Offline or Sync > 60m",
@@ -24542,7 +24558,8 @@
           "trigger": "Store disconnected from TunnelBroker",
           "behavior": "Queued in store_outbound_queue or order rejected if live confirmation required.",
           "recovery": "Drains on WSS reconnect.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Reserved\n  Reserved --> Committed: Payment Verified\n  Reserved --> Released: Worker Reservation Expiry Cron",
@@ -24602,7 +24619,8 @@
           "trigger": "App closed before confirm callback",
           "behavior": "reconcilePendingTechnicianOrders reconciles unpaid store orders against Razorpay.",
           "recovery": "Technician triggers reconciliation or retries payment.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> PaymentPending\n  PaymentPending --> Paid: HMAC Verified\n  PaymentPending --> Failed: Gateway Declined",
@@ -24723,7 +24741,8 @@
           "trigger": "Invalid FCM token or SMS gateway timeout",
           "behavior": "Invalid token pruned; core booking/payment operation is never rolled back.",
           "recovery": "Customer still sees alert in in-app Notifications screen.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Queued\n  Queued --> PersistedInApp\n  PersistedInApp --> PushSent: FCM Success\n  PersistedInApp --> PushFailed: Stale Token Pruned",
@@ -24784,7 +24803,8 @@
           "trigger": "Network drops again while draining Outbox",
           "behavior": "Synced items marked complete; remaining items stay in Hive for next reconnect.",
           "recovery": "Auto-retries on next connectivity event or manual sync.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 2
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Queued\n  Queued --> Syncing: Connectivity Restored\n  Syncing --> Synced: HTTP 2xx\n  Syncing --> Queued: Network Interrupted",
@@ -24845,7 +24865,8 @@
           "trigger": "waitForRedisReady() fails",
           "behavior": "Worker aborts startup cleanly so distributed cron locks cannot be bypassed.",
           "recovery": "Fix Redis auth/connectivity; PM2 restarts worker.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Starting\n  Starting --> Ready: DB + Redis Verified\n  Starting --> Failed: Redis Unavailable\n  Ready --> Draining: SIGTERM / SIGINT\n  Draining --> Stopped",
@@ -24920,7 +24941,8 @@
           "trigger": "mountpoint -q fails",
           "behavior": "Deployment refuses to write backups to OS SSD and exits immediately.",
           "recovery": "Mount backup volume and re-run deploy.sh.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> Preflight\n  Preflight --> BackupVerified: DB + Redis + HDD OK\n  BackupVerified --> Migrated: npm ci + migrations\n  Migrated --> Live: /health/ready + Worker Heartbeat OK",
@@ -24981,7 +25003,8 @@
           "trigger": "ROLLBACK_SAFE != true",
           "behavior": "Refuses automatic code rollback to prevent schema-code mismatch; preserves pre-deploy backup for manual restore.",
           "recovery": "Operator inspects deploy log and restores backup under maintenance.",
-          "verified": true
+          "verified": true,
+          "originStepNumber": 1
         }
       ],
       "stateMachineMermaid": "stateDiagram-v2\n  [*] --> CutoverFailed\n  CutoverFailed --> AutoRolledBack: ROLLBACK_SAFE & Prev Release\n  CutoverFailed --> ApiCronFallback: First Deploy Worker Failed\n  CutoverFailed --> ManualIntervention: Incompatible Schema",
@@ -25451,7 +25474,7 @@
       "title": "9. Database Migration Failure During Deploy",
       "targetNodeId": "infra-deploy",
       "severity": "critical",
-      "summary": "A SQL/JS migration fails mid-deployment in deploy/deploy.sh.",
+      "summary": "A SQL/JS migration fails mid-deployment in automated deployment pipeline.",
       "failedNodeIds": [
         "infra-deploy"
       ],
@@ -25521,7 +25544,7 @@
       ],
       "expectedBehavior": [
         {
-          "text": "on_deploy_exit checks ROLLBACK_SAFE=true and invokes deploy/rollback.sh <PREV_DEPLOYED_COMMIT>",
+          "text": "on_deploy_exit checks ROLLBACK_SAFE=true and invokes automated rollback script <PREV_DEPLOYED_COMMIT>",
           "verified": true
         },
         {
@@ -26177,9 +26200,9 @@
     {
       "id": "unres-core-ddl",
       "area": "Core MySQL DDL (users, bookings, payments, technicians, service_areas)",
-      "description": "Base CREATE TABLE statements for legacy core tables do not reside in a single consolidated baseline .sql file in backend/migrations/.",
+      "description": "Base CREATE TABLE statements for legacy core tables do not reside in a single consolidated baseline .sql file in database migrations.",
       "classification": "inferred",
-      "reason": "Columns and relationships for users, bookings, payments, technicians, and service_areas were reconstructed from verified SQL queries in controllers, socket.js, auth.js, and backend/docs/BILLING_ARCHITECTURE.md."
+      "reason": "Columns and relationships for users, bookings, payments, technicians, and service_areas were reconstructed from verified SQL queries in controllers, socket.js, auth.js, and backend billing specification."
     },
     {
       "id": "unres-dynamic-routes",
@@ -26198,9 +26221,9 @@
     {
       "id": "unres-k8s-vs-pm2",
       "area": "Kubernetes (k8s/) vs PM2 Production Runtime",
-      "description": "Repository contains both k8s/ manifests and active PM2 + deploy/deploy.sh Ubuntu scripts.",
+      "description": "Repository contains both k8s/ manifests and active PM2 + automated deployment pipeline Ubuntu scripts.",
       "classification": "partially_implemented",
-      "reason": "Evidence in deploy/deploy.sh, ecosystem.config.cjs, and deploy/nginx-yantra-care.conf confirms PM2 + Nginx + Cloudflared on Ubuntu is the active production deployment path, while k8s/ manifests appear exploratory/auxiliary."
+      "reason": "Evidence in automated deployment pipeline, ecosystem.config.cjs, and deploy/nginx-yantra-care.conf confirms PM2 + Nginx + Cloudflared on Ubuntu is the active production deployment path, while k8s/ manifests appear exploratory/auxiliary."
     }
   ]
 }

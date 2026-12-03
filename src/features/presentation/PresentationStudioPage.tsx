@@ -81,12 +81,13 @@ function PresentationCanvas({ focusNodeIds }: { focusNodeIds: string[] }) {
       setNodes(rawNodes.map((n) => ({ ...n, position: posMap.get(n.id) || { x: 0, y: 0 } })));
       setEdges(rawEdges);
       setTimeout(() => {
+        const fitAll = focusNodeIds.length === 0 || focusNodeIds.length >= 4;
         fitView({
-          nodes: focusNodeIds.map((id) => ({ id })),
-          padding: 0.25,
-          duration: 500,
+          nodes: fitAll ? undefined : focusNodeIds.map((id) => ({ id })),
+          padding: fitAll ? 0.18 : 0.25,
+          duration: 280,
         });
-      }, 60);
+      }, 220);
     });
 
     return () => {
@@ -100,6 +101,7 @@ function PresentationCanvas({ focusNodeIds }: { focusNodeIds: string[] }) {
       edges={edges}
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
+      minZoom={0.25}
       fitView
       proOptions={{ hideAttribution: true }}
     >

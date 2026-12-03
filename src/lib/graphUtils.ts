@@ -44,7 +44,7 @@ function deriveBusinessLabel(src: string, tgt: string, relType: string): string 
     case 'payment_verification':
       return 'Payment verification';
     case 'erp_sync':
-      return 'Inventory synchronization';
+      return 'Inventory sync';
     case 'websocket':
       return 'Live updates';
     case 'redis_op':

@@ -15,7 +15,7 @@ export function DeploymentPipelinePage() {
           <Rocket className="w-4 h-4 text-[#F97316]" /> Automated Deployment &amp; Rollback Pipeline
         </h1>
         <p className="text-xs text-[var(--text-secondary)]">
-          Verified sequence implemented in <code className="font-mono">deploy/deploy.sh</code> and <code className="font-mono">deploy/rollback.sh</code>.
+          Verified automated server provisioning, pre-deploy backup, migration cutover, and rollback guards.
         </p>
       </div>
 

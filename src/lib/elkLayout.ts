@@ -55,23 +55,23 @@ export const OVERVIEW_C4_ZONES_RIGHT: {
 ];
 
 const OVERVIEW_COORDS_DOWN: Record<string, { x: number; y: number }> = {
-  // Top tier: Clients & Operators
-  'app-customer-flutter': { x: 30, y: 30 },
-  'app-web-portal': { x: 290, y: 30 },
-  'app-tech-flutter': { x: 550, y: 30 },
-  'mod-tech-store': { x: 810, y: 30 },
-  // Second tier: Edge, Admin, ERP
-  'group-infra': { x: 90, y: 185 },
-  'app-admin-panel': { x: 350, y: 185 },
-  'app-tems': { x: 610, y: 185 },
-  'app-yantra-erp': { x: 870, y: 185 },
-  // Third tier: Core Platform (Center)
-  'api-core': { x: 350, y: 345 },
-  'worker-core': { x: 630, y: 345 },
-  // Fourth tier: Data & External
-  'db-mysql-primary': { x: 180, y: 500 },
-  'infra-redis': { x: 470, y: 500 },
-  'group-external': { x: 760, y: 500 },
+  // Tier 1: Customer & Technician Frontends (2-column compact vertical stack)
+  'app-customer-flutter': { x: 24, y: 24 },
+  'app-web-portal': { x: 326, y: 24 },
+  'app-tech-flutter': { x: 24, y: 152 },
+  'mod-tech-store': { x: 326, y: 152 },
+  // Tier 2: Edge, Administration & ERP
+  'group-infra': { x: 24, y: 300 },
+  'app-yantra-erp': { x: 326, y: 300 },
+  'app-admin-panel': { x: 24, y: 428 },
+  'app-tems': { x: 326, y: 428 },
+  // Tier 3: Core Platform & Worker
+  'api-core': { x: 24, y: 576 },
+  'worker-core': { x: 326, y: 576 },
+  // Tier 4: Persistence & External Integrations
+  'db-mysql-primary': { x: 24, y: 724 },
+  'infra-redis': { x: 326, y: 724 },
+  'group-external': { x: 175, y: 852 },
 };
 
 export function computeOverviewZoneLayout(
@@ -132,8 +132,8 @@ export async function computeElkLayout(
       'elk.algorithm': 'layered',
       'elk.direction': direction,
       'elk.spacing.nodeNode': '48',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '114',
-      'elk.layered.spacing.edgeNodeBetweenLayers': '44',
+      'elk.layered.spacing.nodeNodeBetweenLayers': '146',
+      'elk.layered.spacing.edgeNodeBetweenLayers': '48',
       'elk.edgeRouting': 'ORTHOGONAL',
       'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
       'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',

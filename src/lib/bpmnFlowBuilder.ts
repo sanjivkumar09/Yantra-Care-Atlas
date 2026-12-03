@@ -74,13 +74,21 @@ const COL_STEP_X = 274;
 const LANE_BASE_HEIGHT = 128;
 const BRANCH_ROW_HEIGHT = 88;
 
+export type BranchOriginResolution =
+  | { kind: 'explicit'; stepNumber: number }
+  | { kind: 'inferred'; stepNumber: number; matchedScore: number }
+  | { kind: 'unresolved' };
+
 export function deriveVerificationLabel(
   workflowStatus: ImplementationStatus,
   flag?: boolean,
-  evidence?: string
+  evidence?: string,
+  originKind?: 'explicit' | 'inferred' | 'unresolved'
 ): VerificationLabel {
-  if (workflowStatus === 'planned') return 'Planned';
+  if (originKind === 'unresolved') return 'Unresolved';
   if (workflowStatus === 'unknown') return 'Unresolved';
+  if (workflowStatus === 'planned') return 'Planned';
+  if (originKind === 'inferred') return 'Inferred';
   if (flag === false) return 'Inferred';
   if (workflowStatus === 'partially_implemented') return 'Partially verified';
   if (workflowStatus === 'inferred') return 'Inferred';
@@ -139,15 +147,15 @@ function deriveProceedLabel(branches: WorkflowBranch[]): string {
   return 'Passed';
 }
 
-function resolveOriginStepNumber(
+export function resolveBranchOrigin(
   alt: BusinessWorkflow['alternativeBranches'][number],
   steps: WorkflowStep[]
-): number | null {
+): BranchOriginResolution {
   if (
     alt.originStepNumber &&
     steps.some((s) => s.stepNumber === alt.originStepNumber)
   ) {
-    return alt.originStepNumber;
+    return { kind: 'explicit', stepNumber: alt.originStepNumber };
   }
 
   const hay = `${alt.title} ${alt.trigger} ${alt.behavior}`.toLowerCase();
@@ -169,7 +177,10 @@ function resolveOriginStepNumber(
     }
   }
 
-  return bestScore >= 2 && bestStep ? bestStep.stepNumber : null;
+  if (bestScore >= 2 && bestStep) {
+    return { kind: 'inferred', stepNumber: bestStep.stepNumber, matchedScore: bestScore };
+  }
+  return { kind: 'unresolved' };
 }
 
 export function buildBpmnSwimlaneGraph(
@@ -201,16 +212,20 @@ export function buildBpmnSwimlaneGraph(
     registerLane({ id: 'lane-core', label: 'Process Flow' });
   }
 
-  // Group workflow alternativeBranches by their resolved originating stage (or 'unresolved')
-  const altByStep = new Map<number, typeof workflow.alternativeBranches>();
+  // Group workflow alternativeBranches by explicit, inferred, or unresolved origin
+  type AttachedAlt = {
+    alt: BusinessWorkflow['alternativeBranches'][number];
+    originKind: 'explicit' | 'inferred';
+  };
+  const altByStep = new Map<number, AttachedAlt[]>();
   const unresolvedAlts: typeof workflow.alternativeBranches = [];
 
   for (const alt of workflow.alternativeBranches) {
-    const resolvedStep = resolveOriginStepNumber(alt, steps);
-    if (resolvedStep !== null) {
-      const list = altByStep.get(resolvedStep) || [];
-      list.push(alt);
-      altByStep.set(resolvedStep, list);
+    const resolved = resolveBranchOrigin(alt, steps);
+    if (resolved.kind === 'explicit' || resolved.kind === 'inferred') {
+      const list = altByStep.get(resolved.stepNumber) || [];
+      list.push({ alt, originKind: resolved.kind });
+      altByStep.set(resolved.stepNumber, list);
     } else {
       unresolvedAlts.push(alt);
     }
@@ -390,11 +405,12 @@ export function buildBpmnSwimlaneGraph(
         colX += COL_STEP_X;
       }
 
+      const firstAlt = originAlts[0];
       const primaryBranch = stepBranches[0] || {
-        condition: originAlts[0].trigger,
+        condition: firstAlt.alt.trigger,
         outcome: 'fallback' as const,
-        description: originAlts[0].behavior,
-        verified: originAlts[0].verified,
+        description: firstAlt.alt.behavior,
+        verified: firstAlt.originKind === 'explicit' ? firstAlt.alt.verified : false,
       };
 
       const gwId = `gw-step-${step.stepNumber}`;
@@ -407,13 +423,14 @@ export function buildBpmnSwimlaneGraph(
             ? `${primaryBranch.condition} (+${stepBranches.length - 1})`
             : primaryBranch.condition,
         actor: step.actor,
-        businessSummary: `Decision checkpoint checking: ${stepBranches.map((b) => b.condition).concat(originAlts.map((a) => a.title)).join('; ')}`,
+        businessSummary: `Decision checkpoint checking: ${stepBranches.map((b) => b.condition).concat(originAlts.map((a) => a.alt.title)).join('; ')}`,
         trigger: step.title,
         expectedResult: 'Routes forward along verified main flow or branches to documented fallback/exception handling.',
         verificationStatus: deriveVerificationLabel(
           workflow.status,
           primaryBranch.verified,
-          step.sourceEvidence
+          step.sourceEvidence,
+          stepBranches[0] ? 'explicit' : firstAlt.originKind
         ),
         branches: stepBranches,
         technicalDetails: {
@@ -469,7 +486,7 @@ export function buildBpmnSwimlaneGraph(
         },
       });
 
-      // Render ALL step.branches + ALL origin-matched alternativeBranches sequentially in sub-rows!
+      // Render ALL step.branches + ALL attached alternativeBranches sequentially in sub-rows!
       const combinedOutcomes: {
         id: string;
         outcome: WorkflowBranch['outcome'];
@@ -477,6 +494,7 @@ export function buildBpmnSwimlaneGraph(
         description: string;
         recovery?: string;
         verified: boolean;
+        originKind: 'explicit' | 'inferred';
       }[] = [
         ...stepBranches.map((b, bIdx) => ({
           id: `exc-step-${step.stepNumber}-${bIdx}`,
@@ -484,14 +502,16 @@ export function buildBpmnSwimlaneGraph(
           title: `${b.outcome.toUpperCase()}: ${b.condition}`,
           description: b.description,
           verified: b.verified,
+          originKind: 'explicit' as const,
         })),
-        ...originAlts.map((a, aIdx) => ({
+        ...originAlts.map(({ alt: a, originKind }, aIdx) => ({
           id: `alt-step-${step.stepNumber}-${aIdx}`,
           outcome: 'fallback' as const,
-          title: a.title,
-          description: `${a.behavior}`,
+          title: originKind === 'inferred' ? `${a.title} (Origin Inferred)` : a.title,
+          description: a.behavior,
           recovery: a.recovery,
-          verified: a.verified,
+          verified: originKind === 'explicit' ? a.verified : false,
+          originKind,
         })),
       ];
 
@@ -507,12 +527,16 @@ export function buildBpmnSwimlaneGraph(
           verificationStatus: deriveVerificationLabel(
             workflow.status,
             item.verified,
-            step.sourceEvidence
+            step.sourceEvidence,
+            item.originKind
           ),
           branches: [],
           technicalDetails: {
             recoveryLogic: item.recovery || item.description,
-            sourceEvidence: step.sourceEvidence,
+            sourceEvidence:
+              item.originKind === 'inferred'
+                ? 'Attachment inferred from text match (origin step not explicitly verified)'
+                : step.sourceEvidence,
           },
         };
         inspectionById[item.id] = excInspection;
@@ -539,7 +563,11 @@ export function buildBpmnSwimlaneGraph(
             ? 'recovery_path'
             : 'exception_path';
         const branchLabel =
-          item.outcome === 'retry' || item.outcome === 'recovered' ? 'Recovery' : 'Exception';
+          item.originKind === 'inferred'
+            ? 'Inferred branch'
+            : item.outcome === 'retry' || item.outcome === 'recovered'
+              ? 'Recovery'
+              : 'Exception';
 
         edges.push({
           id: `flow-${gwId}-${item.id}`,
@@ -585,7 +613,7 @@ export function buildBpmnSwimlaneGraph(
       if (isVertical) {
         verticalY += Math.max(126, combinedOutcomes.length * BRANCH_ROW_HEIGHT + 40);
       } else {
-        colX += 240;
+        colX += 284;
       }
     } else {
       if (isVertical) {
@@ -611,7 +639,12 @@ export function buildBpmnSwimlaneGraph(
       businessSummary: alt.behavior,
       trigger: alt.trigger,
       expectedResult: alt.recovery,
-      verificationStatus: alt.verified ? 'Partially verified' : 'Unresolved',
+      verificationStatus: deriveVerificationLabel(
+        workflow.status,
+        alt.verified,
+        undefined,
+        'unresolved'
+      ),
       branches: [],
       technicalDetails: {
         recoveryLogic: alt.recovery,

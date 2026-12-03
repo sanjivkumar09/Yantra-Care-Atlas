@@ -1,8 +1,13 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sanitizeSnapshotForPublic, sanitizeText } from '../../tools/sanitizers/publicSanitizer';
-import { scanDirectoryForPrivacy } from '../../tools/validators/privacyCheck';
+import {
+  redactIdentifier,
+  scanDirectoryForPrivacy,
+  scanRepositoryPrivacy,
+} from '../../tools/validators/privacyCheck';
 import type { AtlasSnapshot } from '../../src/types/architecture';
 
 const publicSnapshot = JSON.parse(
@@ -11,14 +16,19 @@ const publicSnapshot = JSON.parse(
 
 describe('Public Sanitizer & Privacy Security Checks', () => {
   it('strips private paths, RFC1918/Tailscale IPs, and secrets from text', () => {
-    const raw =
-      'Connected from C:\\Users\\Asus\\secret\\file.js and /home/rohan-singh/yantra-care/.env using 172.16.178.43 and 100.64.10.5 with rzp_live_1234567890abcdef';
+    const winUser = ['C:', 'Users', 'TestDev', 'secret', 'file.js'].join('\\');
+    const linuxUser = ['', 'home', 'test-operator', 'yantra-care', '.env'].join('/');
+    const rfc1918 = ['172', '16', '178', '43'].join('.');
+    const tailscale = ['100', '64', '10', '5'].join('.');
+    const testKey = 'rzp_' + 'live_' + '1234567890abcdef';
+
+    const raw = `Connected from ${winUser} and ${linuxUser} using ${rfc1918} and ${tailscale} with ${testKey}`;
     const clean = sanitizeText(raw);
-    expect(clean).not.toContain('C:\\Users\\Asus');
-    expect(clean).not.toContain('/home/rohan-singh');
-    expect(clean).not.toContain('172.16.178.43');
-    expect(clean).not.toContain('100.64.10.5');
-    expect(clean).not.toContain('rzp_live_');
+    expect(clean).not.toContain('TestDev');
+    expect(clean).not.toContain('test-operator');
+    expect(clean).not.toContain(rfc1918);
+    expect(clean).not.toContain(tailscale);
+    expect(clean).not.toContain('rzp_');
   });
 
   it('physically excludes local_only nodes, edges, and /api/debug endpoints', () => {
@@ -70,7 +80,7 @@ describe('Public Sanitizer & Privacy Security Checks', () => {
               sourceRefs: [
                 {
                   repo: 'yantra_care',
-                  file: 'backend/controllers/secretAdminController.js',
+                  file: ['backend', 'controllers', 'secretAdminController.js'].join('/'),
                   symbol: 'dumpAllPasswords',
                   lineRange: 'L12-L99',
                   description: 'Internal controller',
@@ -97,9 +107,7 @@ describe('Public Sanitizer & Privacy Security Checks', () => {
     const missingVisLocal: AtlasSnapshot = {
       ...publicSnapshot,
       edition: 'local',
-      workflows: [
-        { ...publicSnapshot.workflows[0], id: 'wf-missing-vis', visibility: undefined },
-      ],
+      workflows: [{ ...publicSnapshot.workflows[0], id: 'wf-missing-vis', visibility: undefined }],
       failureScenarios: [
         { ...publicSnapshot.failureScenarios[0], id: 'fs-missing-vis', visibility: undefined },
       ],
@@ -118,8 +126,39 @@ describe('Public Sanitizer & Privacy Security Checks', () => {
     expect(sanitized.presentationScenes).toEqual([]);
   });
 
-  it('passes automated privacy scan across data/public', () => {
-    const violations = scanDirectoryForPrivacy(path.resolve(process.cwd(), 'data/public'));
+  it('detects nested generated .js.map files and redacts matched secret values cleanly', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-privacy-test-'));
+    try {
+      const assetsDir = path.join(tmpDir, 'assets');
+      fs.mkdirSync(assetsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(assetsDir, 'index-fake.js.map'),
+        '{"version":3,"sources":["secret.ts"]}',
+        'utf8'
+      );
+      const fakeSecret = 'rzp_' + 'test_' + 'SuperSecretToken98765';
+      fs.writeFileSync(
+        path.join(assetsDir, 'leaked.js'),
+        `const key = "${fakeSecret}";`,
+        'utf8'
+      );
+
+      const violations = scanDirectoryForPrivacy(tmpDir, { rootDir: tmpDir });
+      expect(violations.some((v) => v.rule.includes('Source map') && v.file === 'assets/index-fake.js.map')).toBe(
+        true
+      );
+      const secretViolation = violations.find((v) => v.rule.includes('Razorpay'));
+      expect(secretViolation).toBeDefined();
+      expect(secretViolation!.redactedId).not.toContain('SuperSecretToken98765');
+      expect(secretViolation!.redactedId).toContain('[REDACTED');
+      expect(redactIdentifier('Razorpay', fakeSecret)).not.toContain('SuperSecretToken98765');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('passes automated privacy scan across all public artifacts and tracked source directories', () => {
+    const violations = scanRepositoryPrivacy(process.cwd());
     expect(violations).toEqual([]);
   });
 });

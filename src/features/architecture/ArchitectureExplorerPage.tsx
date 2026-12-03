@@ -147,6 +147,18 @@ function ArchitectureCanvasInner() {
   const [layoutVersion, setLayoutVersion] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [layoutNameInput, setLayoutNameInput] = useState('');
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
+  const [hasManualDirection, setHasManualDirection] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 768);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const effectiveDirection = isMobileViewport && !hasManualDirection ? 'DOWN' : layoutDirection;
 
   // Persist user-dragged node positions across selection, zoom, and inspector toggles
   const manualPositionsRef = useRef<Record<string, { x: number; y: number }>>({});
@@ -255,8 +267,8 @@ function ArchitectureCanvasInner() {
   const structureKey = useMemo(() => {
     const nodeIdsKey = filtered.nodes.map((n) => n.id).sort().join(',');
     const edgeIdsKey = filtered.edges.map((e) => e.id).sort().join(',');
-    return `${isOverviewMode ? 'ov' : detailLevel}|${activeSubsystemId ?? 'root'}|${layoutDirection}|${layoutVersion}|${nodeIdsKey}|${edgeIdsKey}`;
-  }, [filtered.nodes, filtered.edges, isOverviewMode, detailLevel, activeSubsystemId, layoutDirection, layoutVersion]);
+    return `${isOverviewMode ? 'ov' : detailLevel}|${activeSubsystemId ?? 'root'}|${effectiveDirection}|${layoutVersion}|${nodeIdsKey}|${edgeIdsKey}`;
+  }, [filtered.nodes, filtered.edges, isOverviewMode, detailLevel, activeSubsystemId, effectiveDirection, layoutVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -276,7 +288,7 @@ function ArchitectureCanvasInner() {
         isSelected: false,
         highlightState: 'none',
         overviewMode: isOverviewMode,
-        layoutDirection,
+        layoutDirection: effectiveDirection,
         onToggleCollapse: toggleGroupCollapsed,
         onDrillDown: handleDrillDown,
       } satisfies AtlasFlowNodeData,
@@ -306,7 +318,7 @@ function ArchitectureCanvasInner() {
     const applyPositions = (posMap: Map<string, { x: number; y: number }>) => {
       if (cancelled) return;
       const zoneNodes: Node[] =
-        isOverviewMode && !activeSubsystemId && layoutDirection === 'RIGHT'
+        isOverviewMode && !activeSubsystemId && effectiveDirection === 'RIGHT'
           ? OVERVIEW_C4_ZONES_RIGHT.map((z) => ({
               id: z.id,
               type: 'c4Zone',
@@ -357,10 +369,10 @@ function ArchitectureCanvasInner() {
     };
 
     if (isOverviewMode && !activeSubsystemId) {
-      const overviewMap = computeOverviewZoneLayout(rawNodes, layoutDirection);
+      const overviewMap = computeOverviewZoneLayout(rawNodes, effectiveDirection);
       applyPositions(overviewMap);
     } else {
-      computeElkLayout(rawNodes, rawEdges, layoutDirection).then(applyPositions);
+      computeElkLayout(rawNodes, rawEdges, effectiveDirection).then(applyPositions);
     }
 
     return () => {
@@ -395,7 +407,7 @@ function ArchitectureCanvasInner() {
             isSelected,
             highlightState,
             overviewMode: isOverviewMode,
-            layoutDirection,
+            layoutDirection: effectiveDirection,
             onToggleCollapse: toggleGroupCollapsed,
             onDrillDown: handleDrillDown,
           },
@@ -445,7 +457,7 @@ function ArchitectureCanvasInner() {
     showEdgeLabels,
     collapsedGroupIds,
     isOverviewMode,
-    layoutDirection,
+    effectiveDirection,
     toggleGroupCollapsed,
     handleDrillDown,
     setNodes,
@@ -623,33 +635,49 @@ function ArchitectureCanvasInner() {
               </span>
             </div>
           ) : (
-            <div
-              className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
-              role="group"
-              aria-label="Architecture detail level"
-            >
-              {DETAIL_OPTIONS.map((opt) => {
-                const active = !autoSemanticZoom && detailLevel === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      shouldFitAfterLayoutRef.current = true;
-                      setAutoSemanticZoom(false);
-                      setDetailLevel(opt.id);
-                    }}
-                    className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
-                      active
-                        ? 'bg-[var(--yc-brand)] text-white shadow-xs'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                    data-testid={`detail-level-${opt.id}`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-2">
+              {forwardHistory.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    shouldFitAfterLayoutRef.current = true;
+                    navigateForward();
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-[12px] font-medium"
+                  data-testid="breadcrumb-forward-btn"
+                >
+                  Forward
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <div
+                className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+                role="group"
+                aria-label="Architecture detail level"
+              >
+                {DETAIL_OPTIONS.map((opt) => {
+                  const active = !autoSemanticZoom && detailLevel === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        shouldFitAfterLayoutRef.current = true;
+                        setAutoSemanticZoom(false);
+                        setDetailLevel(opt.id);
+                      }}
+                      className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
+                        active
+                          ? 'bg-[var(--yc-brand)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                      data-testid={`detail-level-${opt.id}`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -870,10 +898,11 @@ function ArchitectureCanvasInner() {
                       type="button"
                       onClick={() => {
                         shouldFitAfterLayoutRef.current = true;
+                        setHasManualDirection(true);
                         setLayoutDirection('RIGHT');
                       }}
                       className={`px-2 py-0.5 text-[11px] ${
-                        layoutDirection === 'RIGHT'
+                        effectiveDirection === 'RIGHT'
                           ? 'bg-[var(--yc-brand)] text-white'
                           : 'text-[var(--text-secondary)]'
                       }`}
@@ -884,10 +913,11 @@ function ArchitectureCanvasInner() {
                       type="button"
                       onClick={() => {
                         shouldFitAfterLayoutRef.current = true;
+                        setHasManualDirection(true);
                         setLayoutDirection('DOWN');
                       }}
                       className={`px-2 py-0.5 text-[11px] ${
-                        layoutDirection === 'DOWN'
+                        effectiveDirection === 'DOWN'
                           ? 'bg-[var(--yc-brand)] text-white'
                           : 'text-[var(--text-secondary)]'
                       }`}

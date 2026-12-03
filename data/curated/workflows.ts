@@ -36,7 +36,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra_care_flutter booking & serviceability flow + serviceabilityController',
+        sourceEvidence: 'Customer Flutter App — District availability & catalog pricing services',
       },
       {
         stepNumber: 2,
@@ -62,7 +62,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/controllers/bookingController.js & paymentController.js',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 3,
@@ -82,7 +82,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/controllers/inspectionController.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 4,
@@ -102,7 +102,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra technecian/lib/features/jobs + offline outbox queued on network loss',
+        sourceEvidence: 'Technician Flutter App — Offline outbox queue & replay engine',
       },
       {
         stepNumber: 5,
@@ -122,7 +122,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/routes/store.js (approvedTechnician gate)',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 6,
@@ -134,7 +134,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Completion proof, finalized bill total, ledger entries',
         protocol: 'HTTPS REST + MySQL TX',
         stateTransition: 'Repaired -> Bill Ready for Final Payment',
-        sourceEvidence: 'yantra care/backend/controllers/billFinalization & bookingCompletion',
+        sourceEvidence: 'Core Backend Platform — Service booking orchestration',
       },
       {
         stepNumber: 7,
@@ -146,7 +146,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Payment signature verification, PDF invoice & warranty state',
         protocol: 'Razorpay + MySQL + FCM',
         stateTransition: 'Bill Ready -> Completed & Invoiced',
-        sourceEvidence: 'yantra care/backend/controllers/paymentController.js & invoice generation',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
     ],
     alternativeBranches: [
@@ -195,9 +195,9 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   BillReady --> Completed: Payment Verified & Invoiced`,
     status: 'verified_implemented',
     sourceRefs: [
-      { repo: 'yantra-care', file: 'backend/controllers/bookingController.js' },
-      { repo: 'yantra-care-flutter', file: 'lib/features/booking/' },
-      { repo: 'yantra-technician', file: 'lib/features/jobs/' },
+      { repo: 'yantra-care', file: 'verified-public-capability' },
+      { repo: 'yantra-care-flutter', file: 'verified-public-capability' },
+      { repo: 'yantra-technician', file: 'verified-public-capability' },
     ],
     visibility: 'public',
   },
@@ -229,7 +229,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'SKU, stock count, unit pricing, eligibility flag',
         protocol: 'Local Prisma MySQL',
         stateTransition: 'Internal Stock -> Tech-Eligible SKU',
-        sourceEvidence: 'Yantra ERP src/backend/services/MarketplaceOrderService.ts & item settings',
+        sourceEvidence: 'Yantra ERP Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -249,7 +249,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/services/erpApiClientService.js & tunnelBroker.js',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 3,
@@ -269,7 +269,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/routes/store.js (approvedTechnician middleware)',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 4,
@@ -289,7 +289,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/worker.js reservation expiry & STORE_CREDENTIALS_KEK',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 5,
@@ -301,7 +301,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Fulfillment status transitions, tax invoice & purchase history',
         protocol: 'WSS Tunnel + HTTPS REST',
         stateTransition: 'Paid -> Fulfilled & Invoiced',
-        sourceEvidence: 'Yantra ERP MarketplaceOrderService.ts & store order tracking',
+        sourceEvidence: 'Yantra ERP Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -338,8 +338,8 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Confirmed --> Fulfilled: ERP Order Complete`,
     status: 'verified_implemented',
     sourceRefs: [
-      { repo: 'yantra-erp', file: 'src/backend/services/MarketplaceOrderService.ts' },
-      { repo: 'yantra-care', file: 'backend/routes/store.js' },
+      { repo: 'yantra-erp', file: 'verified-public-capability' },
+      { repo: 'yantra-care', file: 'verified-public-capability' },
     ],
     visibility: 'public',
   },
@@ -361,7 +361,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Email/password, Google ID token, or phone number',
         protocol: 'HTTPS REST',
         stateTransition: 'Unauthenticated -> Authenticating',
-        sourceEvidence: 'yantra_care_flutter/lib/core/services/auth_service.dart',
+        sourceEvidence: 'Customer Flutter App — Authentication, JWT & role access middleware',
       },
       {
         stepNumber: 2,
@@ -381,7 +381,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/controllers/authController.js',
+        sourceEvidence: 'Core Backend Platform — Authentication, JWT & role access middleware',
       },
       {
         stepNumber: 3,
@@ -393,7 +393,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Access JWT, Refresh JWT, user profile',
         protocol: 'Redis RESP + HTTPS',
         stateTransition: 'Verified -> Authenticated',
-        sourceEvidence: 'yantra care/backend/middleware/auth.js',
+        sourceEvidence: 'Core Backend Platform — Authentication, JWT & role access middleware',
       },
       {
         stepNumber: 4,
@@ -405,7 +405,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Secure token pair + FCM device token',
         protocol: 'HTTPS REST',
         stateTransition: 'Authenticated -> Session Active',
-        sourceEvidence: 'yantra_care_flutter/lib/core/storage/token_storage.dart',
+        sourceEvidence: 'Customer Flutter App — Authentication, JWT & role access middleware',
       },
     ],
     alternativeBranches: [
@@ -415,6 +415,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'OTP request returns error without creating valid session.',
         recovery: 'Customer retries OTP or uses Google Sign-In / email password.',
         verified: true,
+        originStepNumber: 1,
       },
       {
         title: 'Token Revoked on Logout / Password Reset',
@@ -422,6 +423,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Redis revocation list blocks reused access JWT; Socket.IO emits session_revoked.',
         recovery: 'Customer re-authenticates to obtain fresh token_version.',
         verified: true,
+        originStepNumber: 3,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -444,7 +446,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Revoked --> Unauthenticated`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/authRoutes.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-02-service-discovery',
@@ -463,7 +465,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'GET /api/service-areas/customer-services & /api/service/pricing',
         dataExchanged: 'district, state, applianceType',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/serviceAreaRoutes.js',
+        sourceEvidence: 'Core Backend Platform — District availability & catalog pricing services',
       },
       {
         stepNumber: 2,
@@ -474,7 +476,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Query service_catalog, service_areas, and district_service_pricing',
         dataExchanged: 'booking_charge, inspection_fee, service list',
         protocol: 'MySQL TCP',
-        sourceEvidence: 'yantra care/backend/services/serviceabilityService.js',
+        sourceEvidence: 'Core Backend Platform — District availability & catalog pricing services',
       },
       {
         stepNumber: 3,
@@ -493,7 +495,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/services/yani/yaniEngine.js',
+        sourceEvidence: 'Core Backend Platform — YANI AI diagnostic advisor',
       },
     ],
     alternativeBranches: [
@@ -503,6 +505,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'YANI immediately surfaces electrical safety disconnect guidance and suggests technician booking.',
         recovery: 'Customer transitions to booking form with prefilled appliance context.',
         verified: true,
+        originStepNumber: 3,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -523,7 +526,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   BrowsingCatalog --> ServiceabilityCheck: Proceed to Book`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/yani/yaniEngine.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-03-district-serviceability',
@@ -542,7 +545,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/serviceability/check with district/state/pincode',
         dataExchanged: 'district, state, pincode, applianceType',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/serviceabilityRoutes.js',
+        sourceEvidence: 'Core Backend Platform — District availability & catalog pricing services',
       },
       {
         stepNumber: 2,
@@ -561,7 +564,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/migrations/20261129_retire_bilaspur_jaipur_align_serviceability.sql',
+        sourceEvidence: 'Core Backend Platform — District availability & catalog pricing services',
       },
       {
         stepNumber: 3,
@@ -572,7 +575,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/service-areas/log-demand when location is outside active coverage',
         dataExchanged: 'Requested district, pincode, appliance',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra_care_flutter/lib/core/constants/api_routes.dart',
+        sourceEvidence: 'Customer Flutter App — Verified implementation capability',
       },
     ],
     alternativeBranches: [
@@ -582,6 +585,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Booking submission is blocked both in UI and server-side createBooking().',
         recovery: 'Customer logs demand for expansion tracking or switches address to an active district.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -603,7 +607,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Unserviceable --> DemandLogged: Log Demand`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/serviceabilityService.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-04-booking-creation',
@@ -623,7 +627,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Booking payload + Idempotency-Key',
         protocol: 'HTTPS REST',
         stateTransition: 'Draft -> Validating',
-        sourceEvidence: 'yantra care/backend/controllers/bookingController.js',
+        sourceEvidence: 'Core Backend Platform — Service booking orchestration',
       },
       {
         stepNumber: 2,
@@ -642,7 +646,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/docs/BILLING_ARCHITECTURE.md',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 3,
@@ -654,7 +658,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'bookingId, orderId (YC-ORD-...)',
         protocol: 'MySQL TCP',
         stateTransition: 'Validating -> Pending Payment / Created',
-        sourceEvidence: 'yantra care/backend/controllers/bookingController.js',
+        sourceEvidence: 'Core Backend Platform — Service booking orchestration',
       },
       {
         stepNumber: 4,
@@ -665,7 +669,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Emit booking creation notification & Socket.IO admin update',
         dataExchanged: 'Notification record + FCM push',
         protocol: 'FCM / Socket.IO',
-        sourceEvidence: 'yantra care/backend/services/notificationService.js',
+        sourceEvidence: 'Core Backend Platform — Multi-channel push & SMS notifications',
       },
     ],
     alternativeBranches: [
@@ -696,7 +700,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Assigned --> Completed: Repair & Final Bill Paid`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/docs/BILLING_ARCHITECTURE.md' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-05-tech-assignment',
@@ -712,7 +716,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         actor: 'Admin Console',
         fromNodeId: 'app-admin-panel',
         toNodeId: 'svc-admin-api',
-        action: 'Assign or reassign booking via /api/inspection/assign or /admin/api/orders',
+        action: 'Assign or reassign booking via /api/inspection/assign or [Admin API]',
         dataExchanged: 'bookingId, technicianId',
         protocol: 'HTTPS REST',
         branches: [
@@ -723,7 +727,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/routes/inspectionRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 2,
@@ -735,7 +739,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Updated booking row',
         protocol: 'MySQL TCP',
         stateTransition: 'Confirmed -> Assigned',
-        sourceEvidence: 'yantra care/backend/controllers/inspectionController.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 3,
@@ -746,7 +750,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Send FCM job alert and authorize technician to join booking room',
         dataExchanged: 'Assignment push + booking room authorization',
         protocol: 'FCM + Socket.IO',
-        sourceEvidence: 'yantra care/backend/socket.js',
+        sourceEvidence: 'Core Backend Platform — Authenticated Socket.IO real-time service',
       },
     ],
     alternativeBranches: [
@@ -756,6 +760,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Admin invokes POST /api/inspection/reassign to transfer job to another approved technician.',
         recovery: 'Previous technician loses booking room access on next check; new technician receives FCM alert.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -777,7 +782,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Assigned --> Inspecting: Tech Starts Inspection`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/inspectionRoutes.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-06-tech-inspection',
@@ -796,7 +801,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Emit updateLocation over Socket.IO; broadcasted as techLocationUpdate to booking room',
         dataExchanged: 'bookingId, lat, lng',
         protocol: 'Socket.IO WSS',
-        sourceEvidence: 'yantra care/backend/socket.js',
+        sourceEvidence: 'Core Backend Platform — Authenticated Socket.IO real-time service',
       },
       {
         stepNumber: 2,
@@ -816,7 +821,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/routes/technicianRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 3,
@@ -827,7 +832,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Approve inspection (/api/inspection/approve) or request reinspection',
         dataExchanged: 'Approval status & estimate',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/inspectionRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
     ],
     alternativeBranches: [
@@ -837,6 +842,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Technician receives notification to capture clearer diagnosis media.',
         recovery: 'Technician resubmits inspection payload.',
         verified: true,
+        originStepNumber: 3,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -858,7 +864,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Submitted --> ReinspectionRequired: Admin Rejects`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/technicianRoutes.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-07-service-completion',
@@ -878,7 +884,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Line items, labor, parts, final_bill_amount',
         protocol: 'HTTPS REST',
         stateTransition: 'Repair In Progress -> Bill Finalized',
-        sourceEvidence: 'yantra care/backend/routes/billingRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 2,
@@ -889,7 +895,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'GET /api/billing/:bookingId and present payment options (Razorpay / QR / Cash)',
         dataExchanged: 'Finalized bill breakdown',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra technecian/lib/features/jobs/final_customer_bill_screen.dart',
+        sourceEvidence: 'Technician Flutter App — Verified implementation capability',
       },
       {
         stepNumber: 3,
@@ -901,7 +907,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'final_cost, paid_at, status=completed',
         protocol: 'MySQL TCP',
         stateTransition: 'Bill Finalized -> Completed',
-        sourceEvidence: 'yantra care/backend/docs/BILLING_ARCHITECTURE.md',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
     ],
     alternativeBranches: [
@@ -911,6 +917,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Server fails closed — never falls back to estimated_cost.',
         recovery: 'Admin finalizes bill first, then customer initiates checkout.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -928,7 +935,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   BillFinalized --> Completed: Payment Verified`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/docs/BILLING_ARCHITECTURE.md' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-08-customer-payment',
@@ -947,7 +954,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/payments/booking/:bookingId/order or /api/payments/create-checkout-session',
         dataExchanged: 'bookingId (server reads booking_charge or final_bill_amount)',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/controllers/paymentController.js',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 2,
@@ -958,7 +965,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Create Razorpay order with server amount',
         dataExchanged: 'razorpayOrderId, amount, keyId',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/docs/BILLING_ARCHITECTURE.md',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 3,
@@ -969,7 +976,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Open Razorpay native/web checkout and receive paymentId + signature',
         dataExchanged: 'razorpay_payment_id, razorpay_signature',
         protocol: 'Razorpay SDK',
-        sourceEvidence: 'yantra_care_flutter/lib/core/services/payment_service.dart',
+        sourceEvidence: 'Customer Flutter App — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 4,
@@ -981,7 +988,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Payment row (25% commission, 75% technician_amount) & updated booking status',
         protocol: 'MySQL ACID Transaction',
         stateTransition: 'Pending -> Paid / Confirmed / Completed',
-        sourceEvidence: 'yantra care/backend/docs/BILLING_ARCHITECTURE.md',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
     ],
     alternativeBranches: [
@@ -991,6 +998,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'SELECT ... FOR UPDATE and webhook_events deduplicate cleanly without double credit.',
         recovery: 'Both callers receive idempotent success.',
         verified: true,
+        originStepNumber: 4,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1012,7 +1020,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   CheckoutOpen --> PendingRecovery: App Closed / Network Drop`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/paymentController.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-09-payment-recovery',
@@ -1031,7 +1039,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/payments/webhook (mounted with express.raw before express.json)',
         dataExchanged: 'Razorpay event payload + X-Razorpay-Signature',
         protocol: 'HTTPS Webhook',
-        sourceEvidence: 'yantra care/backend/server.js line 206',
+        sourceEvidence: 'Core Backend Platform — Verified implementation capability',
       },
       {
         stepNumber: 2,
@@ -1042,7 +1050,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'PaymentRecoveryScreen triggers POST /api/payments/reconcile',
         dataExchanged: 'bookingId / orderId',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra_care_flutter/lib/features/booking/presentation/screens/payment_recovery_screen.dart',
+        sourceEvidence: 'Customer Flutter App — Payment verification, billing & invoicing controllers',
       },
       {
         stepNumber: 3,
@@ -1054,7 +1062,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Reconciled payment & booking status',
         protocol: 'HTTPS + MySQL TCP',
         stateTransition: 'Pending -> Reconciled & Paid',
-        sourceEvidence: 'yantra care/backend/migrate_payment_recovery.js',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
     ],
     alternativeBranches: [
@@ -1064,6 +1072,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Booking stays unpaid/pending without corrupting state; customer can re-attempt checkout.',
         recovery: 'Retry order creation cleanly.',
         verified: true,
+        originStepNumber: 3,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1083,7 +1092,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Reconciling --> RetryCheckout: Failed / Unpaid`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/paymentController.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-10-invoice-generation',
@@ -1102,7 +1111,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'GET /api/bookings/track/:orderId/invoice or /api/products/warranties/:id/certificate',
         dataExchanged: 'orderId / warrantyId + Bearer or doc_download token',
         protocol: 'HTTPS GET',
-        sourceEvidence: 'yantra care/backend/middleware/auth.js lines 5-25',
+        sourceEvidence: 'Core Backend Platform — Authentication, JWT & role access middleware',
       },
       {
         stepNumber: 2,
@@ -1113,7 +1122,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Query booking/payment/order items and stream generated PDF via PDFKit',
         dataExchanged: 'application/pdf binary stream',
         protocol: 'HTTPS Stream',
-        sourceEvidence: 'yantra care/backend/utils/pdfService.js',
+        sourceEvidence: 'Core Backend Platform — Payment verification, billing & invoicing controllers',
       },
     ],
     alternativeBranches: [
@@ -1138,7 +1147,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Authorized --> Streamed: PDFKit Render Complete`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/utils/pdfService.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-11-customer-support',
@@ -1157,7 +1166,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/support/tickets',
         dataExchanged: 'Subject, category, bookingId, message',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/supportRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Customer support & ticket channels',
       },
       {
         stepNumber: 2,
@@ -1168,7 +1177,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Emit joinSupportTicket; server verifies ticket ownership in MySQL',
         dataExchanged: 'ticketId',
         protocol: 'Socket.IO WSS',
-        sourceEvidence: 'yantra care/backend/socket.js line 200',
+        sourceEvidence: 'Core Backend Platform — Authenticated Socket.IO real-time service',
       },
       {
         stepNumber: 3,
@@ -1179,7 +1188,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/support/tickets/:id/replies & PATCH /api/support/admin/tickets/:id/status',
         dataExchanged: 'Reply text, status=resolved',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/supportRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Customer support & ticket channels',
       },
     ],
     alternativeBranches: [
@@ -1189,6 +1198,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'canJoinSupportTicket returns false and blocks room subscription.',
         recovery: 'Only ticket owner or admin/staff can subscribe.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1206,7 +1216,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   InProgress --> Resolved: Admin Closes Ticket`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/supportRoutes.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-12-tech-onboarding',
@@ -1226,7 +1236,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Name, phone, district, skills',
         protocol: 'HTTPS REST',
         stateTransition: 'New -> Pending KYC',
-        sourceEvidence: 'yantra care/backend/routes/technicianRoutes.js line 110',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 2,
@@ -1238,7 +1248,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Multipart KYC images',
         protocol: 'HTTPS Multipart',
         stateTransition: 'Pending KYC -> Under Review',
-        sourceEvidence: 'yantra_tech_flutter/lib/features/kyc/kyc_submit_screen.dart',
+        sourceEvidence: 'Technician Flutter App — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 3,
@@ -1250,7 +1260,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'registration_status = approved, is_active = 1',
         protocol: 'HTTPS REST',
         stateTransition: 'Under Review -> Approved',
-        sourceEvidence: 'yantra care/backend/routes/kycRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
     ],
     alternativeBranches: [
@@ -1260,6 +1270,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'requireApprovedTechnician middleware returns 403; app routes to WaitingForApprovalScreen.',
         recovery: 'Technician completes KYC and awaits TEMS approval.',
         verified: true,
+        originStepNumber: 3,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1280,7 +1291,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Rejected --> PendingReview: Resubmit Profile/KYC`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/routes/kycRoutes.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-13-erp-onboarding',
@@ -1299,7 +1310,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/v1/integration/stores/enrollment-ticket or /register',
         dataExchanged: 'Workspace identity / store metadata',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/storeIntegrationRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -1311,7 +1322,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'storeId, keyId, storeSecret',
         protocol: 'HTTPS REST',
         stateTransition: 'PENDING_PAIRING -> ACTIVE',
-        sourceEvidence: 'yantra care/backend/migrations/20261016_phase2a_store_registry.sql',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 3,
@@ -1323,7 +1334,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Canonical HMAC-SHA256 signature',
         protocol: 'WSS + HMAC-SHA256',
         stateTransition: 'Offline -> WSS Connected',
-        sourceEvidence: 'yantra care/backend/services/tunnelBroker.js',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1333,6 +1344,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'TunnelBroker rejects upgrade with HTTP 401 and destroys socket.',
         recovery: 'CloudConnector regenerates fresh timestamp/nonce and reconnects.',
         verified: true,
+        originStepNumber: 3,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1353,7 +1365,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Connected --> ActiveOffline: WS Close -> Drain Queue on Reconnect`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/tunnelBroker.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-14-erp-product-stock',
@@ -1372,7 +1384,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/inventory/items with SKU, HSN, GST %, purchase & selling prices',
         dataExchanged: 'Item master payload',
         protocol: 'Local HTTP REST',
-        sourceEvidence: 'Yantra ERP/src/backend/server.ts',
+        sourceEvidence: 'Yantra ERP Platform — Verified implementation capability',
       },
       {
         stepNumber: 2,
@@ -1383,7 +1395,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/purchases/grn or /api/inventory/adjust -> atomic stocktransaction & stockmovement',
         dataExchanged: 'Quantity delta, warehouseId',
         protocol: 'Prisma MySQL Transaction',
-        sourceEvidence: 'Yantra ERP/src/backend/services/inventoryService.ts',
+        sourceEvidence: 'Yantra ERP Platform — Worker scheduling & ERP inventory transactions',
       },
     ],
     alternativeBranches: [
@@ -1393,6 +1405,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Transaction rejects mutation with validation error.',
         recovery: 'Shopkeeper records purchase/GRN or adjusts quantity.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1410,7 +1423,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   LowStock --> OutOfStock: Available == 0`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-erp', file: 'src/backend/services/inventoryService.ts' }],
+    sourceRefs: [{ repo: 'yantra-erp', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-15-tech-eligibility',
@@ -1429,7 +1442,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Upsert marketplacelisting with isPublished = true, marketplacePrice, and taxClassification',
         dataExchanged: 'itemId, isPublished, marketplacePrice',
         protocol: 'Prisma MySQL',
-        sourceEvidence: 'Yantra ERP/src/backend/services/MarketplaceOrderService.ts',
+        sourceEvidence: 'Yantra ERP Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -1440,7 +1453,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Only published items sync to store_catalog_item; unpublished items throw during getAuthoritativeQuote()',
         dataExchanged: 'Filtered eligible catalog items',
         protocol: 'WSS JSON-RPC',
-        sourceEvidence: 'Yantra ERP/src/backend/services/MarketplaceOrderService.ts lines 126-135',
+        sourceEvidence: 'Yantra ERP Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1450,6 +1463,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Quote and reservation fail immediately even if technician cached an old product ID.',
         recovery: 'Catalog sync removes or marks item unavailable.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1466,7 +1480,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   TechnicianPublished --> InternalOnly: Shopkeeper Unpublishes`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-erp', file: 'src/backend/services/MarketplaceOrderService.ts' }],
+    sourceRefs: [{ repo: 'yantra-erp', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-16-erp-catalog-sync',
@@ -1494,7 +1508,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
             verified: true,
           },
         ],
-        sourceEvidence: 'yantra care/backend/migrations/20261202_store_sync_jobs.sql',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -1505,7 +1519,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Dispatch JSON-RPC catalog pages with cursor until hasMore == false',
         dataExchanged: 'Cursor, items[], totalMatching',
         protocol: 'WSS JSON-RPC 2.0',
-        sourceEvidence: 'Yantra ERP/src/backend/services/cloudConnector.service.ts',
+        sourceEvidence: 'Yantra ERP Platform — Verified implementation capability',
       },
       {
         stepNumber: 3,
@@ -1517,7 +1531,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Stock counts, prices, timestamps',
         protocol: 'MySQL Store Pool',
         stateTransition: 'RUNNING -> COMPLETED',
-        sourceEvidence: 'yantra care/backend/migrations/20261018_phase2b_store_catalog.mjs',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1527,6 +1541,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Job transitions to RETRYING (up to max_attempts=3) or FAILED.',
         recovery: 'Admin retries via POST /sync-jobs/:jobId/retry once store is online.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1551,7 +1566,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   RETRYING --> FAILED: Max Attempts Reached`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/migrations/20261202_store_sync_jobs.sql' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-17-tech-store-browse',
@@ -1570,7 +1585,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'GET /api/technicians/store/products (filtered by search, category, brand, storeId)',
         dataExchanged: 'Query filters + technician JWT',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/controllers/technicianStoreController.js line 235',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -1581,7 +1596,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Query store_catalog_item joined with store_registry and compute LIVE_CONFIRMED / SYNCED_RECENTLY / STALE_SYNC / CACHED_STORE_OFFLINE',
         dataExchanged: 'Paginated products + stock freshness metadata',
         protocol: 'MySQL Store Pool',
-        sourceEvidence: 'yantra care/backend/controllers/technicianStoreController.js lines 11-19',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1591,6 +1606,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'roleCheck(["technician"]) blocks request with HTTP 403.',
         recovery: 'Technician store remains strictly isolated to approved technicians.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1608,7 +1624,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   FetchingCatalog --> StaleOrCached: Store Offline or Sync > 60m`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/technicianStoreController.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-18-cart-checkout',
@@ -1627,7 +1643,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'POST /api/technicians/store/cart & /addresses',
         dataExchanged: 'item_id, quantity, shipping address',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/routes/technicianRoutes.js',
+        sourceEvidence: 'Core Backend Platform — Technician dispatch, KYC & inspection governance',
       },
       {
         stepNumber: 2,
@@ -1639,7 +1655,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'order_number, total_amount, payment_mode',
         protocol: 'HTTPS REST + MySQL',
         stateTransition: 'Cart -> Order Placed (Pending Stock/Payment)',
-        sourceEvidence: 'yantra care/backend/controllers/technicianStoreController.js',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1667,7 +1683,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   OrderPlaced --> ConfirmedPOD: Pay On Delivery`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/technicianStoreController.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-19-stock-reservation',
@@ -1686,7 +1702,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Call marketplaceReserveHandler over WSS tunnel with idempotencyKey',
         dataExchanged: 'orderNumber, items[], shippingAddress',
         protocol: 'WSS JSON-RPC 2.0',
-        sourceEvidence: 'Yantra ERP/src/backend/services/cloudConnector.service.ts',
+        sourceEvidence: 'Yantra ERP Platform — Verified implementation capability',
       },
       {
         stepNumber: 2,
@@ -1698,7 +1714,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'marketplaceorder record',
         protocol: 'Prisma Transaction',
         stateTransition: 'Available -> Reserved',
-        sourceEvidence: 'Yantra ERP/src/backend/services/MarketplaceOrderService.ts',
+        sourceEvidence: 'Yantra ERP Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 3,
@@ -1710,7 +1726,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Expired order IDs',
         protocol: 'Cron + MySQL + ERP RPC',
         stateTransition: 'Reserved -> Released (Expired)',
-        sourceEvidence: 'yantra care/backend/jobs/cronJobs.js',
+        sourceEvidence: 'Core Backend Platform — Worker scheduling & ERP inventory transactions',
       },
     ],
     alternativeBranches: [
@@ -1720,6 +1736,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Queued in store_outbound_queue or order rejected if live confirmation required.',
         recovery: 'Drains on WSS reconnect.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1738,7 +1755,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Reserved --> Released: Worker Reservation Expiry Cron`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/jobs/cronJobs.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-20-store-payment',
@@ -1757,7 +1774,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'createTechnicianRazorpayOrder using server-stored total_amount',
         dataExchanged: 'orderId, razorpayOrderId',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/controllers/technicianStoreController.js',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -1769,7 +1786,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'payment_gateway_payment_id, payment_status',
         protocol: 'MySQL ACID Transaction',
         stateTransition: 'Pending -> Paid',
-        sourceEvidence: 'yantra care/backend/controllers/technicianStoreController.js line 9',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1779,6 +1796,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'reconcilePendingTechnicianOrders reconciles unpaid store orders against Razorpay.',
         recovery: 'Technician triggers reconciliation or retries payment.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1797,7 +1815,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   PaymentPending --> Failed: Gateway Declined`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/controllers/technicianStoreController.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-21-store-fulfillment',
@@ -1817,7 +1835,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Fulfillment status, tracking metadata',
         protocol: 'WSS JSON-RPC',
         stateTransition: 'Placed -> Packed -> Dispatched -> Delivered',
-        sourceEvidence: 'Yantra ERP/src/modules/MarketplaceOrdersModule.tsx',
+        sourceEvidence: 'Yantra ERP Platform — Approved technician store & ERP WSS tunnel',
       },
       {
         stepNumber: 2,
@@ -1828,7 +1846,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'View updated fulfillment status and download getTechnicianOrderInvoice PDF',
         dataExchanged: 'Order details + PDF invoice',
         protocol: 'HTTPS REST',
-        sourceEvidence: 'yantra care/backend/controllers/technicianStoreController.js',
+        sourceEvidence: 'Core Backend Platform — Approved technician store & ERP WSS tunnel',
       },
     ],
     alternativeBranches: [
@@ -1856,7 +1874,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Placed --> Cancelled`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-erp', file: 'src/modules/MarketplaceOrdersModule.tsx' }],
+    sourceRefs: [{ repo: 'yantra-erp', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-22-notification-delivery',
@@ -1875,7 +1893,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Insert notification_records and check customer_notification_preferences & user_fcm_tokens',
         dataExchanged: 'Category, title, body, userId',
         protocol: 'MySQL TCP',
-        sourceEvidence: 'yantra care/backend/services/notificationService.js',
+        sourceEvidence: 'Core Backend Platform — Multi-channel push & SMS notifications',
       },
       {
         stepNumber: 2,
@@ -1886,7 +1904,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Send FCM multicast and optional SMS via smsNotificationService',
         dataExchanged: 'FCM payload + masked SMS request',
         protocol: 'HTTPS',
-        sourceEvidence: 'yantra care/backend/utils/smsNotificationService.js',
+        sourceEvidence: 'Core Backend Platform — Multi-channel push & SMS notifications',
       },
     ],
     alternativeBranches: [
@@ -1896,6 +1914,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Invalid token pruned; core booking/payment operation is never rolled back.',
         recovery: 'Customer still sees alert in in-app Notifications screen.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1913,7 +1932,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   PersistedInApp --> PushFailed: Stale Token Pruned`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/services/notificationService.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-23-offline-sync',
@@ -1933,7 +1952,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Serialized OutboxItem + local media paths',
         protocol: 'Local Hive Storage',
         stateTransition: 'Pending -> Queued Offline',
-        sourceEvidence: 'yantra technecian/lib/core/services/outbox_service.dart',
+        sourceEvidence: 'Technician Flutter App — Offline outbox queue & replay engine',
       },
       {
         stepNumber: 2,
@@ -1945,7 +1964,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Queued REST requests',
         protocol: 'HTTPS REST',
         stateTransition: 'Queued Offline -> Synced',
-        sourceEvidence: 'yantra technecian/lib/core/services/outbox_service.dart lines 69-77',
+        sourceEvidence: 'Technician Flutter App — Offline outbox queue & replay engine',
       },
     ],
     alternativeBranches: [
@@ -1955,6 +1974,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Synced items marked complete; remaining items stay in Hive for next reconnect.',
         recovery: 'Auto-retries on next connectivity event or manual sync.',
         verified: true,
+        originStepNumber: 2,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -1973,7 +1993,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Syncing --> Queued: Network Interrupted`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-tech-flutter', file: 'lib/core/services/outbox_service.dart' }],
+    sourceRefs: [{ repo: 'yantra-tech-flutter', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-24-scheduled-jobs',
@@ -1993,7 +2013,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'yc:worker:status (45s TTL)',
         protocol: 'Redis RESP',
         stateTransition: 'Starting -> Ready',
-        sourceEvidence: 'yantra care/backend/workerRuntime.js',
+        sourceEvidence: 'Core Backend Platform — Worker scheduling & ERP inventory transactions',
       },
       {
         stepNumber: 2,
@@ -2004,7 +2024,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Run SEO pinger, DB backup cron, warranty/AMC reminder cron, and store reservation expiry cron',
         dataExchanged: 'Backups, notifications, expired orders',
         protocol: 'node-cron + jobRunner lock',
-        sourceEvidence: 'yantra care/backend/jobs/cronJobs.js',
+        sourceEvidence: 'Core Backend Platform — Worker scheduling & ERP inventory transactions',
       },
     ],
     alternativeBranches: [
@@ -2014,6 +2034,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Worker aborts startup cleanly so distributed cron locks cannot be bypassed.',
         recovery: 'Fix Redis auth/connectivity; PM2 restarts worker.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -2035,7 +2056,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Draining --> Stopped`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/workerRuntime.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-25-automated-deployment',
@@ -2054,7 +2075,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Acquire deploy.lock, check Node >= 20, RAM, SSD, and HDD backup mountpoint',
         dataExchanged: 'System resource telemetry',
         protocol: 'Bash / Linux procfs',
-        sourceEvidence: 'yantra care/deploy/deploy.sh lines 1-168',
+        sourceEvidence: 'Deployment & Operations Automation — Automated pre-deploy backup, cutover & rollback checks',
       },
       {
         stepNumber: 2,
@@ -2065,7 +2086,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Ping MySQL & Redis, run mysqldump | gzip, verify gzip -t, write checksum',
         dataExchanged: 'pre_deploy_<ts>_<sha>.sql.gz',
         protocol: 'mysqldump + gzip',
-        sourceEvidence: 'yantra care/deploy/deploy.sh lines 170-205',
+        sourceEvidence: 'Deployment & Operations Automation — Automated pre-deploy backup, cutover & rollback checks',
       },
       {
         stepNumber: 3,
@@ -2077,7 +2098,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'current_release.txt commit SHA',
         protocol: 'PM2 + HTTP probe',
         stateTransition: 'Deploying -> Live Verified',
-        sourceEvidence: 'yantra care/deploy/deploy.sh',
+        sourceEvidence: 'Deployment & Operations Automation — Automated pre-deploy backup, cutover & rollback checks',
       },
     ],
     alternativeBranches: [
@@ -2087,6 +2108,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Deployment refuses to write backups to OS SSD and exits immediately.',
         recovery: 'Mount backup volume and re-run deploy.sh.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -2107,7 +2129,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   Migrated --> Live: /health/ready + Worker Heartbeat OK`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'deploy/deploy.sh' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
   {
     id: 'wf-26-deploy-recovery',
@@ -2126,7 +2148,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         action: 'Check ROLLBACK_SAFE flag and PREV_DEPLOYED_COMMIT',
         dataExchanged: 'Stage, exit code, previous commit SHA',
         protocol: 'Bash EXIT Trap',
-        sourceEvidence: 'yantra care/deploy/deploy.sh lines 34-90',
+        sourceEvidence: 'Deployment & Operations Automation — Automated pre-deploy backup, cutover & rollback checks',
       },
       {
         stepNumber: 2,
@@ -2138,7 +2160,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         dataExchanged: 'Previous release checkout & single-leader fallback',
         protocol: 'Git + PM2',
         stateTransition: 'Failed Cutover -> Rolled Back / Degraded Safe',
-        sourceEvidence: 'yantra care/deploy/deploy.sh lines 45-87',
+        sourceEvidence: 'Deployment & Operations Automation — Automated pre-deploy backup, cutover & rollback checks',
       },
     ],
     alternativeBranches: [
@@ -2148,6 +2170,7 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
         behavior: 'Refuses automatic code rollback to prevent schema-code mismatch; preserves pre-deploy backup for manual restore.',
         recovery: 'Operator inspects deploy log and restores backup under maintenance.',
         verified: true,
+        originStepNumber: 1,
       },
     ],
     sequenceMermaid: `sequenceDiagram
@@ -2169,6 +2192,6 @@ export const BUSINESS_WORKFLOWS: BusinessWorkflow[] = [
   CutoverFailed --> ManualIntervention: Incompatible Schema`,
     status: 'verified_implemented',
     visibility: 'public',
-    sourceRefs: [{ repo: 'yantra-care', file: 'deploy/deploy.sh' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
   },
 ];

@@ -17,6 +17,7 @@ import { diffSnapshots } from '../../tools/cli';
 import {
   buildBpmnSwimlaneGraph,
   deriveVerificationLabel,
+  resolveBranchOrigin,
 } from '../../src/lib/bpmnFlowBuilder';
 import type { AtlasSnapshot } from '../../src/types/architecture';
 
@@ -141,11 +142,65 @@ describe('Yantra Care Atlas Knowledge Model & Explorers', () => {
     expect(horizontal.nodes.some((n) => n.id === 'alt-step-2-0')).toBe(true);
     expect(vertical.nodes.length).toBeLessThan(horizontal.nodes.length); // vertical omits lane bands
 
-    expect(deriveVerificationLabel('verified_implemented', true, 'evidence.js')).toBe('Verified');
-    expect(deriveVerificationLabel('verified_implemented', false, 'evidence.js')).toBe('Inferred');
-    expect(deriveVerificationLabel('partially_implemented', true, 'evidence.js')).toBe('Partially verified');
+    expect(deriveVerificationLabel('verified_implemented', true, 'Verified capability')).toBe('Verified');
+    expect(deriveVerificationLabel('verified_implemented', true, 'Verified capability', 'inferred')).toBe(
+      'Inferred'
+    );
+    expect(deriveVerificationLabel('verified_implemented', true, 'Verified capability', 'unresolved')).toBe(
+      'Unresolved'
+    );
+    expect(deriveVerificationLabel('verified_implemented', false, 'Verified capability')).toBe('Inferred');
+    expect(deriveVerificationLabel('partially_implemented', true, 'Verified capability')).toBe(
+      'Partially verified'
+    );
     expect(deriveVerificationLabel('planned', true, '')).toBe('Planned');
     expect(deriveVerificationLabel('unknown', true, '')).toBe('Unresolved');
+
+    // Explicit origin vs keyword-inferred origin vs unresolved origin must stay cleanly distinguished
+    const syntheticWf = {
+      ...e2e,
+      alternativeBranches: [
+        {
+          title: 'Explicit branch',
+          trigger: 'Payment failure',
+          behavior: 'Explicit origin step 2',
+          recovery: 'Retry',
+          verified: true,
+          originStepNumber: 2,
+        },
+        {
+          title: 'Keyword matched diagnosis branch',
+          trigger: 'Inspection estimate network failure',
+          behavior: 'Inspection estimate queues offline during field visit',
+          recovery: 'Replay',
+          verified: true,
+        },
+        {
+          title: 'Ambiguous disconnected edge',
+          trigger: 'ZzzUnmatchedSignalXyz',
+          behavior: 'QqqUnrelatedBehaviorYyy',
+          recovery: 'Manual investigation',
+          verified: true,
+        },
+      ],
+    };
+
+    expect(resolveBranchOrigin(syntheticWf.alternativeBranches[0], syntheticWf.steps).kind).toBe('explicit');
+    expect(resolveBranchOrigin(syntheticWf.alternativeBranches[1], syntheticWf.steps).kind).toBe('inferred');
+    expect(resolveBranchOrigin(syntheticWf.alternativeBranches[2], syntheticWf.steps).kind).toBe('unresolved');
+
+    const built = buildBpmnSwimlaneGraph(syntheticWf, 'swimlanes');
+    const explicitNode = Object.values(built.inspectionById).find((n) => n.title === 'Explicit branch');
+    const inferredNode = Object.values(built.inspectionById).find((n) =>
+      n.title.includes('Keyword matched diagnosis branch (Origin Inferred)')
+    );
+    const unresolvedNode = Object.values(built.inspectionById).find((n) =>
+      n.title.includes('Ambiguous disconnected edge (Origin Unresolved)')
+    );
+
+    expect(explicitNode?.verificationStatus).toBe('Verified');
+    expect(inferredNode?.verificationStatus).toBe('Inferred');
+    expect(unresolvedNode?.verificationStatus).toBe('Unresolved');
   });
 
   it('computes snapshot diffs cleanly', () => {

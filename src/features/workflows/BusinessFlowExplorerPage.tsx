@@ -219,8 +219,9 @@ function WorkflowCanvas({
         onNodeClick={(_, n) => {
           if (n.type === 'bpmnNode') onSelectInspection(n.id);
         }}
-        onMoveStart={(_, _vp) => {
-          if (followProcess) setFollowProcess(false);
+        onMoveStart={(event) => {
+          // Only user pointer/wheel drags (`event !== null`) disengage Follow; programmatic setCenter leaves it enabled
+          if (event && followProcess) setFollowProcess(false);
         }}
         onPaneClick={() => onSelectInspection(null)}
         minZoom={0.25}

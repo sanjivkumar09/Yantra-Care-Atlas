@@ -200,7 +200,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     title: '9. Database Migration Failure During Deploy',
     targetNodeId: 'infra-deploy',
     severity: 'critical',
-    summary: 'A SQL/JS migration fails mid-deployment in deploy/deploy.sh.',
+    summary: 'A SQL/JS migration fails mid-deployment in automated deployment pipeline.',
     failedNodeIds: ['infra-deploy'],
     degradedNodeIds: [],
     unaffectedNodeIds: ['api-core', 'worker-core', 'db-mysql-primary'],
@@ -231,7 +231,7 @@ export const FAILURE_SCENARIOS: FailureScenario[] = [
     technicianFeatureImpact: ['Brief API unavailability during rollback window'],
     unaffectedServices: ['Off-SSD MySQL backups and local ERP operations'],
     expectedBehavior: [
-      { text: 'on_deploy_exit checks ROLLBACK_SAFE=true and invokes deploy/rollback.sh <PREV_DEPLOYED_COMMIT>', verified: true },
+      { text: 'on_deploy_exit checks ROLLBACK_SAFE=true and invokes automated rollback script <PREV_DEPLOYED_COMMIT>', verified: true },
       { text: 'On first-deploy worker failure, deploy.sh stops worker and falls back API to DISABLE_CRONS=false single-leader mode', verified: true },
     ],
     recoveryProcedures: [
@@ -321,7 +321,7 @@ export const SECURITY_BOUNDARIES: SecurityBoundary[] = [
     controls: ['Purpose claim enforcement (access vs refresh vs doc_download)', 'Redis-backed immediate token revocation on logout', 'Short-lived doc_download token restriction for GET PDF endpoints'],
     protectedAssets: ['Customer bookings & invoices', 'Technician jobs & payouts', 'Admin controls'],
     status: 'verified_implemented',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/middleware/auth.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
     visibility: 'public',
   },
   {
@@ -334,8 +334,8 @@ export const SECURITY_BOUNDARIES: SecurityBoundary[] = [
     protectedAssets: ['Wholesale spare parts pricing & inventory', 'Technician-only marketplace'],
     status: 'verified_implemented',
     sourceRefs: [
-      { repo: 'yantra-care', file: 'backend/routes/technicianRoutes.js' },
-      { repo: 'yantra-erp', file: 'src/backend/services/MarketplaceOrderService.ts' },
+      { repo: 'yantra-care', file: 'verified-public-capability' },
+      { repo: 'yantra-erp', file: 'verified-public-capability' },
     ],
     visibility: 'public',
   },
@@ -348,7 +348,7 @@ export const SECURITY_BOUNDARIES: SecurityBoundary[] = [
     controls: ['Independent booking_charge and inspection_fee pricing oracle', 'timingSafeEqual HMAC verification', 'Monotonic guard blocking final payment on cancelled bookings', 'webhook_events deduplication'],
     protectedAssets: ['Platform revenue integrity', 'Technician 75% payout ledger'],
     status: 'verified_implemented',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/docs/BILLING_ARCHITECTURE.md' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
     visibility: 'public',
   },
   {
@@ -361,8 +361,8 @@ export const SECURITY_BOUNDARIES: SecurityBoundary[] = [
     protectedAssets: ['Shopkeeper ERP inventory & accounting data', 'Cloud-to-ERP RPC channel'],
     status: 'verified_implemented',
     sourceRefs: [
-      { repo: 'yantra-care', file: 'backend/services/tunnelBroker.js' },
-      { repo: 'yantra-care', file: 'backend/migrations/20261016_phase2a_store_registry.sql' },
+      { repo: 'yantra-care', file: 'verified-public-capability' },
+      { repo: 'yantra-care', file: 'verified-public-capability' },
     ],
     visibility: 'public',
   },
@@ -375,7 +375,7 @@ export const SECURITY_BOUNDARIES: SecurityBoundary[] = [
     controls: ['Strict production HTTPS origin whitelist', 'Database-verified booking/ticket/technician room joins', 'Redis-backed session_revoked disconnect enforcement'],
     protectedAssets: ['Live technician GPS coordinates', 'Customer booking & support chat streams'],
     status: 'verified_implemented',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/socket.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
     visibility: 'public',
   },
   {
@@ -387,7 +387,7 @@ export const SECURITY_BOUNDARIES: SecurityBoundary[] = [
     controls: ['Response sanitizer middleware with X-Request-Id correlation', 'Debug routes gated by NODE_ENV=development && ENABLE_DEBUG_ROUTES=true', 'Multer SVG & unsafe extension rejection on uploads'],
     protectedAssets: ['Internal schema & server topology', 'Customer/technician PII'],
     status: 'verified_implemented',
-    sourceRefs: [{ repo: 'yantra-care', file: 'backend/server.js' }],
+    sourceRefs: [{ repo: 'yantra-care', file: 'verified-public-capability' }],
     visibility: 'public',
   },
 ];
@@ -400,7 +400,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     description: 'Acquires exclusive flock deploy.lock, loads runtime config safely, checks clean Git tree, and verifies Node.js >= 20, RAM, OS SSD space, and off-SSD HDD backup mountpoint.',
     checks: ['flock -n 200 deploy.lock', 'git status clean check', 'RAM & SSD free space thresholds', 'Backup HDD mountpoint check'],
     failureBehavior: 'Aborts immediately with zero impact on running services.',
-    sourceRef: 'deploy/deploy.sh',
+    sourceRef: 'Automated deployment & rollback pipeline',
     visibility: 'public',
   },
   {
@@ -410,7 +410,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     description: 'Pings MySQL and authenticated Redis (PONG), then runs compressed mysqldump with --single-transaction, verifies gzip integrity, and writes SHA-256 checksum to backup storage.',
     checks: ['mysqladmin ping', 'redis PING == PONG', 'gzip -t backup integrity', 'SHA-256 checksum file created'],
     failureBehavior: 'Aborts before touching dependencies, code, or schema.',
-    sourceRef: 'deploy/deploy.sh',
+    sourceRef: 'Automated deployment & rollback pipeline',
     visibility: 'public',
   },
   {
@@ -421,7 +421,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     checks: ['npm ci in backend/', 'Migration runner exit status'],
     failureBehavior: 'Stops before PM2 cutover; pre-deploy backup remains available.',
     rollbackLimitation: 'If non-transactional DDL altered schema and ROLLBACK_SAFE != true, automatic code rollback is skipped for manual inspection.',
-    sourceRef: 'deploy/deploy.sh',
+    sourceRef: 'Automated deployment & rollback pipeline',
     visibility: 'public',
   },
   {
@@ -431,7 +431,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     description: 'Restarts/reloads yantra-api (DISABLE_CRONS=true) and yantra-worker under PM2 fork mode with bounded V8 heap and DB pool budgets.',
     checks: ['yantra-api PM2 online', 'yantra-worker PM2 online'],
     failureBehavior: 'Triggers automatic rollback.sh to previous working commit if ROLLBACK_SAFE=true.',
-    sourceRef: 'deploy/deploy.sh & backend/ecosystem.config.cjs',
+    sourceRef: 'Automated deployment & rollback pipeline',
     visibility: 'public',
   },
   {
@@ -441,7 +441,7 @@ export const DEPLOYMENT_STAGES: DeploymentStage[] = [
     description: 'Polls /health/ready (MySQL + schema readiness) and checks Redis yc:worker:status heartbeat before recording release commit.',
     checks: ['GET /health/ready HTTP 200', 'Redis yc:worker:status status == ready', 'current_release.txt updated'],
     failureBehavior: 'On initial cutover worker failure, stops worker and restarts yantra-api with DISABLE_CRONS=false fallback; otherwise auto-rolls back.',
-    sourceRef: 'deploy/deploy.sh & deploy/rollback.sh',
+    sourceRef: 'Automated deployment & rollback pipeline',
     visibility: 'public',
   },
 ];
@@ -592,9 +592,9 @@ export const UNRESOLVED_FINDINGS: UnresolvedFinding[] = [
   {
     id: 'unres-core-ddl',
     area: 'Core MySQL DDL (users, bookings, payments, technicians, service_areas)',
-    description: 'Base CREATE TABLE statements for legacy core tables do not reside in a single consolidated baseline .sql file in backend/migrations/.',
+    description: 'Base CREATE TABLE statements for legacy core tables do not reside in a single consolidated baseline .sql file in database migrations.',
     classification: 'inferred',
-    reason: 'Columns and relationships for users, bookings, payments, technicians, and service_areas were reconstructed from verified SQL queries in controllers, socket.js, auth.js, and backend/docs/BILLING_ARCHITECTURE.md.',
+    reason: 'Columns and relationships for users, bookings, payments, technicians, and service_areas were reconstructed from verified SQL queries in controllers, socket.js, auth.js, and backend billing specification.',
   },
   {
     id: 'unres-dynamic-routes',
@@ -613,8 +613,8 @@ export const UNRESOLVED_FINDINGS: UnresolvedFinding[] = [
   {
     id: 'unres-k8s-vs-pm2',
     area: 'Kubernetes (k8s/) vs PM2 Production Runtime',
-    description: 'Repository contains both k8s/ manifests and active PM2 + deploy/deploy.sh Ubuntu scripts.',
+    description: 'Repository contains both k8s/ manifests and active PM2 + automated deployment pipeline Ubuntu scripts.',
     classification: 'partially_implemented',
-    reason: 'Evidence in deploy/deploy.sh, ecosystem.config.cjs, and deploy/nginx-yantra-care.conf confirms PM2 + Nginx + Cloudflared on Ubuntu is the active production deployment path, while k8s/ manifests appear exploratory/auxiliary.',
+    reason: 'Evidence in automated deployment pipeline, ecosystem.config.cjs, and deploy/nginx-yantra-care.conf confirms PM2 + Nginx + Cloudflared on Ubuntu is the active production deployment path, while k8s/ manifests appear exploratory/auxiliary.',
   },
 ];
