@@ -45,15 +45,15 @@ export function VersionExplorerPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-            <GitCompare className="w-4 h-4 text-[#0EA5E9]" /> Version &amp; Snapshot Explorer
+            <GitCompare className="w-4 h-4 text-[var(--yc-blue)]" /> Version &amp; Snapshot Explorer
           </h1>
           <p className="text-xs text-[var(--text-secondary)]">
             Track real repository commits across snapshots and diff architectural additions or removals. Historical snapshots are never fabricated.
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] text-xs cursor-pointer">
-          <Upload className="w-3.5 h-3.5 text-[#0EA5E9]" />
+        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] text-xs cursor-pointer">
+          <Upload className="w-3.5 h-3.5 text-[var(--yc-blue)]" />
           Compare Against Snapshot JSON
           <input type="file" accept=".json" onChange={handleUploadSnapshot} className="hidden" />
         </label>
@@ -68,7 +68,7 @@ export function VersionExplorerPage() {
           {snapshotVersions.map((snap) => (
             <div key={snap.id} className="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-mono font-semibold text-[#0EA5E9]">{snap.id}</div>
+                <div className="font-mono font-semibold text-[var(--yc-blue)]">{snap.id}</div>
                 <div className="font-mono text-[11px] text-[var(--text-muted)]">{snap.generatedAt}</div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -97,7 +97,7 @@ export function VersionExplorerPage() {
                 setBaselineJson(null);
                 setBaselineLabel('Current Active Snapshot');
               }}
-              className="text-[#0EA5E9] hover:underline"
+              className="text-[var(--yc-blue)] hover:underline"
             >
               Reset comparison
             </button>

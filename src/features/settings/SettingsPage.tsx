@@ -19,7 +19,7 @@ export function SettingsPage() {
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 max-w-3xl">
       <div>
         <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-          <Settings className="w-4 h-4 text-[#0EA5E9]" /> Atlas Settings
+          <Settings className="w-4 h-4 text-[var(--yc-blue)]" /> Atlas Settings
         </h1>
         <p className="text-xs text-[var(--text-secondary)]">
           Preferences are persisted locally in your browser without any backend server.
@@ -74,7 +74,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={resetFilters}
-            className="px-3 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9]"
+            className="px-3 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)]"
           >
             Reset Filters
           </button>

@@ -1,49 +1,483 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Background,
   BackgroundVariant,
   MarkerType,
   ReactFlow,
   ReactFlowProvider,
-  type Edge,
-  type Node,
+  useReactFlow,
 } from '@xyflow/react';
 import {
-  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  Crosshair,
   GitBranch,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   RotateCcw,
+  Search,
   SkipBack,
   SkipForward,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { atlasSnapshot } from '../../data/snapshotLoader';
 import { MermaidDiagram } from '../../components/MermaidDiagram';
 import { AtlasEdge, type AtlasFlowEdgeData } from '../../graph/edges/AtlasEdge';
-import { AtlasNodeCard, type AtlasFlowNodeData } from '../../graph/nodes/AtlasNodeCard';
-import { computeElkLayout } from '../../lib/elkLayout';
+import { BpmnNode, SwimlaneBandNode } from '../../graph/nodes/BpmnNodes';
+import {
+  buildBpmnSwimlaneGraph,
+  type BpmnNodeData,
+  type BpmnStepInspection,
+} from '../../lib/bpmnFlowBuilder';
 import { useAtlasStore } from '../../stores/useAtlasStore';
+import type { BusinessWorkflow } from '../../types/architecture';
 
-const nodeTypes = { atlasNode: AtlasNodeCard };
+type WorkflowCategory = BusinessWorkflow['category'];
+
+const nodeTypes = { bpmnNode: BpmnNode, swimlaneBand: SwimlaneBandNode };
 const edgeTypes = { atlasEdge: AtlasEdge };
 
-type WorkflowViewMode = 'flowchart' | 'sequence' | 'state' | 'dataflow' | 'text';
+type WorkflowViewMode = 'process' | 'sequence' | 'state' | 'summary';
+
+const DOMAIN_META: { id: WorkflowCategory; label: string }[] = [
+  { id: 'customer_journey', label: 'Customer Journey' },
+  { id: 'technician_operations', label: 'Technician Operations' },
+  { id: 'erp_store', label: 'ERP & Procurement' },
+  { id: 'payments_billing', label: 'Payments & Billing' },
+  { id: 'realtime_notifications', label: 'Communication & Support' },
+  { id: 'operations_deployment', label: 'Infrastructure & Deployment' },
+];
+
+const DOMAIN_LABEL_MAP = new Map(DOMAIN_META.map((d) => [d.id, d.label]));
+
+function WorkflowCanvas({
+  workflow,
+  activeStepIdx,
+  selectedInspectionId,
+  onSelectInspection,
+  playing,
+  onTogglePlay,
+  onStepPrev,
+  onStepNext,
+  onRestart,
+  speedMs,
+  onChangeSpeed,
+}: {
+  workflow: (typeof atlasSnapshot.workflows)[number];
+  activeStepIdx: number;
+  selectedInspectionId: string | null;
+  onSelectInspection: (id: string | null) => void;
+  playing: boolean;
+  onTogglePlay: () => void;
+  onStepPrev: () => void;
+  onStepNext: () => void;
+  onRestart: () => void;
+  speedMs: number;
+  onChangeSpeed: (ms: number) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { fitView, zoomIn, zoomOut } = useReactFlow();
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const built = useMemo(() => buildBpmnSwimlaneGraph(workflow), [workflow]);
+  const activeStepNumber = workflow.steps[activeStepIdx]?.stepNumber;
+
+  const styledNodes = useMemo(
+    () =>
+      built.nodes.map((n) => {
+        if (n.type !== 'bpmnNode') return n;
+        const d = n.data as BpmnNodeData;
+        const isActive =
+          d.inspection.kind === 'process' && d.inspection.stepNumber === activeStepNumber;
+        const isSelected = selectedInspectionId === d.inspection.id;
+        return {
+          ...n,
+          selected: isSelected,
+          data: {
+            ...d,
+            isActiveStep: isActive,
+            isSelected,
+            highlightDimmed: false,
+          } satisfies BpmnNodeData,
+        };
+      }),
+    [built.nodes, activeStepNumber, selectedInspectionId]
+  );
+
+  const styledEdges = useMemo(
+    () =>
+      built.edges.map((e) => {
+        const edgeData = e.data as AtlasFlowEdgeData | undefined;
+        const isActiveTarget =
+          activeStepNumber !== undefined && e.target === `step-${activeStepNumber}`;
+        const isWarning = edgeData?.archEdge?.relationshipType === 'background_job';
+        const strokeColor = isActiveTarget
+          ? '#C2561A'
+          : isWarning
+            ? '#B45309'
+            : '#64748B';
+        return {
+          ...e,
+          animated: isActiveTarget && playing,
+          markerEnd: {
+            type: MarkerType.ArrowClosed,
+            width: 13,
+            height: 13,
+            color: strokeColor,
+          },
+          data: edgeData
+            ? ({
+                ...edgeData,
+                isHighlighted: isActiveTarget,
+                isActiveFlow: isActiveTarget,
+                isDimmed: false,
+              } satisfies AtlasFlowEdgeData)
+            : undefined,
+        };
+      }),
+    [built.edges, activeStepNumber, playing]
+  );
+
+  // Re-fit smoothly whenever the selected workflow changes
+  useEffect(() => {
+    const t = setTimeout(() => {
+      fitView({ padding: 0.12, duration: 220, minZoom: 0.25, maxZoom: 1.05 });
+    }, 40);
+    return () => clearTimeout(t);
+  }, [workflow.id, fitView]);
+
+  const toggleFullscreen = () => {
+    const el = containerRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
+    } else {
+      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
+    }
+  };
+
+  const selectedInspection: BpmnStepInspection | null = selectedInspectionId
+    ? built.inspectionById[selectedInspectionId] ?? null
+    : null;
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative flex-1 min-h-0 w-full bg-[var(--bg-canvas)]"
+      data-testid="workflow-diagram-canvas"
+    >
+      <ReactFlow
+        nodes={styledNodes}
+        edges={styledEdges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodeClick={(_, n) => {
+          if (n.type === 'bpmnNode') onSelectInspection(n.id);
+        }}
+        onPaneClick={() => onSelectInspection(null)}
+        minZoom={0.4}
+        maxZoom={1.75}
+        panOnDrag
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--grid-dot)" />
+      </ReactFlow>
+
+      {/* Bottom Compact Playback & Canvas Controls */}
+      <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="pointer-events-auto inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs px-2 py-1 shadow-[var(--shadow-sm)] text-[12px]"
+          data-testid="workflow-playback-bar"
+        >
+          <button
+            type="button"
+            onClick={onRestart}
+            aria-label="Restart workflow"
+            title="Restart"
+            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onStepPrev}
+            aria-label="Previous step"
+            title="Previous step"
+            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            <SkipBack className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            data-testid="workflow-play-toggle"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[var(--yc-brand)] text-white text-[12px] font-medium hover:opacity-95"
+          >
+            {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+            {playing ? 'Pause' : 'Play'}
+          </button>
+          <button
+            type="button"
+            onClick={onStepNext}
+            aria-label="Next step"
+            title="Next step"
+            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            <SkipForward className="w-3.5 h-3.5" />
+          </button>
+          <span className="px-2 text-[12px] font-medium text-[var(--text-secondary)]" data-testid="workflow-step-counter">
+            Stage {activeStepIdx + 1} of {workflow.steps.length}
+          </span>
+          <select
+            value={speedMs}
+            onChange={(e) => onChangeSpeed(Number(e.target.value))}
+            aria-label="Playback speed"
+            className="px-1.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11.5px] text-[var(--text-secondary)] outline-none"
+          >
+            <option value={2400}>0.75x</option>
+            <option value={1800}>1.0x</option>
+            <option value={1100}>1.5x</option>
+            <option value={750}>2.0x</option>
+          </select>
+        </div>
+
+        <div className="pointer-events-auto inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs px-2 py-1 shadow-[var(--shadow-sm)] text-[12px]">
+          <button
+            type="button"
+            onClick={() => zoomIn({ duration: 150 })}
+            aria-label="Zoom in"
+            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            <ZoomIn className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomOut({ duration: 150 })}
+            aria-label="Zoom out"
+            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            <ZoomOut className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => fitView({ padding: 0.12, duration: 220, minZoom: 0.25, maxZoom: 1.05 })}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Fit</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen diagram'}
+            className="p-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-secondary)]"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Optional Contextual Step Inspector Drawer (only appears when user clicks a stage) */}
+      {selectedInspection && (
+        <StepInspectionDrawer
+          inspection={selectedInspection}
+          onClose={() => onSelectInspection(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function StepInspectionDrawer({
+  inspection,
+  onClose,
+}: {
+  inspection: BpmnStepInspection;
+  onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  const { selectNode } = useAtlasStore();
+  const [techOpen, setTechOpen] = useState(false);
+
+  return (
+    <aside
+      aria-label="Process step details"
+      data-testid="workflow-step-inspector"
+      className="fixed lg:absolute right-3 top-14 lg:top-3 bottom-16 z-30 w-[calc(100vw-24px)] sm:w-[360px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shadow-[var(--shadow-lg)] flex flex-col overflow-hidden"
+    >
+      <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--yc-blue)]">
+            {inspection.stepNumber ? `Stage ${inspection.stepNumber}` : inspection.kind}
+          </div>
+          <h3 className="text-[14px] font-semibold text-[var(--text-primary)] leading-snug mt-0.5">
+            {inspection.title}
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close step inspector"
+          className="p-1 rounded-md hover:bg-[var(--bg-hover)] text-[var(--text-muted)]"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-[12.5px]">
+        <div>
+          <div className="text-[11px] font-medium text-[var(--text-muted)] uppercase tracking-wider mb-1">
+            Process Explanation
+          </div>
+          <p className="text-[var(--text-primary)] leading-relaxed">
+            {inspection.businessSummary}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2">
+          <InfoRow label="Responsible Actor" value={inspection.actor} />
+          <InfoRow label="Trigger" value={inspection.trigger} />
+          <InfoRow label="Expected Result" value={inspection.expectedResult} />
+        </div>
+
+        {inspection.branches.length > 0 && (
+          <div>
+            <div className="text-[11px] font-medium text-[var(--text-muted)] uppercase tracking-wider mb-1.5">
+              Conditional Behavior
+            </div>
+            <div className="space-y-1.5">
+              {inspection.branches.map((b, i) => (
+                <div
+                  key={i}
+                  className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+                >
+                  <div className="font-medium text-[var(--text-primary)]">{b.condition}</div>
+                  <p className="text-[12px] text-[var(--text-secondary)] mt-0.5">{b.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Progressive Disclosure: Expandable Technical Details */}
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setTechOpen((v) => !v)}
+            className="w-full px-3 py-2 flex items-center justify-between text-left text-[12px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+            data-testid="workflow-tech-toggle"
+          >
+            <span>Technical Details</span>
+            {techOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+          </button>
+
+          {techOpen && (
+            <div className="px-3 pb-3 pt-2 border-t border-[var(--border-subtle)] space-y-2 text-[12px]">
+              {inspection.technicalDetails.protocol && (
+                <div>
+                  <span className="text-[11px] text-[var(--text-muted)]">Protocol: </span>
+                  <span className="font-mono text-[var(--text-primary)]">
+                    {inspection.technicalDetails.protocol}
+                  </span>
+                </div>
+              )}
+              {inspection.technicalDetails.action && (
+                <div>
+                  <div className="text-[11px] text-[var(--text-muted)]">Operation / Endpoint:</div>
+                  <div className="font-mono text-[11px] text-[var(--text-primary)] break-all mt-0.5">
+                    {inspection.technicalDetails.action}
+                  </div>
+                </div>
+              )}
+              {inspection.technicalDetails.dataExchanged && (
+                <div>
+                  <div className="text-[11px] text-[var(--text-muted)]">Payload / Data:</div>
+                  <div className="font-mono text-[11px] text-[var(--text-secondary)] mt-0.5">
+                    {inspection.technicalDetails.dataExchanged}
+                  </div>
+                </div>
+              )}
+              {inspection.technicalDetails.fromComponent && (
+                <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate('/architecture');
+                      selectNode(inspection.technicalDetails.fromComponent!);
+                    }}
+                    className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-[11px] hover:border-[var(--yc-blue)]"
+                  >
+                    {inspection.technicalDetails.fromComponent}
+                  </button>
+                  {inspection.technicalDetails.toComponent && (
+                    <>
+                      <span>→</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigate('/architecture');
+                          selectNode(inspection.technicalDetails.toComponent!);
+                        }}
+                        className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-mono text-[11px] hover:border-[var(--yc-blue)]"
+                      >
+                        {inspection.technicalDetails.toComponent}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              {inspection.technicalDetails.recoveryLogic && (
+                <div className="pt-1 text-[11.5px] text-[var(--text-secondary)]">
+                  Recovery: {inspection.technicalDetails.recoveryLogic}
+                </div>
+              )}
+              {inspection.technicalDetails.sourceEvidence && (
+                <div className="pt-1 text-[11px] text-[var(--text-muted)]">
+                  Evidence: {inspection.technicalDetails.sourceEvidence}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function InfoRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+      <div className="text-[10.5px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+        {label}
+      </div>
+      <div className="text-[12.5px] text-[var(--text-primary)] mt-0.5 leading-snug">{value}</div>
+    </div>
+  );
+}
 
 export function BusinessFlowExplorerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { selectNode } = useAtlasStore();
-
   const initialId = searchParams.get('id') || atlasSnapshot.workflows[0]?.id;
+
   const [selectedWfId, setSelectedWfId] = useState(initialId);
-  const [viewMode, setViewMode] = useState<WorkflowViewMode>('flowchart');
+  const [viewMode, setViewMode] = useState<WorkflowViewMode>('process');
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1800);
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-
-  const [flowNodes, setFlowNodes] = useState<Node[]>([]);
-  const [flowEdges, setFlowEdges] = useState<Edge[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [browserOpen, setBrowserOpen] = useState(true);
+  const [selectedInspectionId, setSelectedInspectionId] = useState<string | null>(null);
 
   const workflow = useMemo(
     () =>
@@ -52,16 +486,28 @@ export function BusinessFlowExplorerPage() {
     [selectedWfId]
   );
 
+  // Only expand the domain matching the active workflow by default
+  const [expandedDomains, setExpandedDomains] = useState<Set<WorkflowCategory>>(
+    () => new Set([workflow.category])
+  );
+
   useEffect(() => {
     const paramId = searchParams.get('id');
     if (paramId && paramId !== selectedWfId) {
       setSelectedWfId(paramId);
       setActiveStepIdx(0);
       setPlaying(false);
+      setSelectedInspectionId(null);
     }
-  }, [searchParams]);
+  }, [searchParams, selectedWfId]);
 
-  // Playback timer
+  useEffect(() => {
+    setExpandedDomains((prev) => {
+      if (prev.has(workflow.category)) return prev;
+      return new Set([workflow.category]);
+    });
+  }, [workflow.category]);
+
   useEffect(() => {
     if (!playing || !workflow) return;
     const timer = setInterval(() => {
@@ -76,446 +522,336 @@ export function BusinessFlowExplorerPage() {
     return () => clearInterval(timer);
   }, [playing, speedMs, workflow]);
 
-  // Compute ELK layout once per selected workflow (never re-run on step playback!)
-  const [wfLayoutPos, setWfLayoutPos] = useState<Map<string, { x: number; y: number }>>(new Map());
-
   useEffect(() => {
-    if (!workflow) return;
-    let cancelled = false;
-    const nodeIds = new Set<string>();
-    for (const s of workflow.steps) {
-      nodeIds.add(s.fromNodeId);
-      nodeIds.add(s.toNodeId);
-    }
-    const nodeById = new Map(atlasSnapshot.nodes.map((n) => [n.id, n]));
-    const rawNodes: Node[] = [...nodeIds]
-      .map((id) => nodeById.get(id))
-      .filter((n): n is NonNullable<typeof n> => Boolean(n))
-      .map((archNode) => ({
-        id: archNode.id,
-        type: 'atlasNode',
-        position: { x: 0, y: 0 },
-        data: {
-          archNode,
-          zoomLevel: archNode.zoomLevel,
-          hasChildren: false,
-          isCollapsed: false,
-          isSelected: false,
-          highlightState: 'none',
-          overviewMode: true,
-        } satisfies AtlasFlowNodeData,
-      }));
-
-    const rawEdges: Edge[] = workflow.steps.map((s) => ({
-      id: `wf-step-${s.stepNumber}`,
-      source: s.fromNodeId,
-      target: s.toNodeId,
-    }));
-
-    computeElkLayout(rawNodes, rawEdges, 'RIGHT').then((posMap) => {
-      if (!cancelled) setWfLayoutPos(posMap);
-    });
-
-    return () => {
-      cancelled = true;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedInspectionId(null);
     };
-  }, [workflow?.id]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
-  // Sync step highlight state without shifting positions
-  useEffect(() => {
-    if (!workflow) return;
-    const nodeIds = new Set<string>();
-    for (const s of workflow.steps) {
-      nodeIds.add(s.fromNodeId);
-      nodeIds.add(s.toNodeId);
-    }
-    const activeStep = workflow.steps[activeStepIdx] || workflow.steps[0];
-    const nodeById = new Map(atlasSnapshot.nodes.map((n) => [n.id, n]));
-
-    setFlowNodes(
-      [...nodeIds]
-        .map((id) => nodeById.get(id))
-        .filter((n): n is NonNullable<typeof n> => Boolean(n))
-        .map((archNode) => {
-          const isFrom = activeStep?.fromNodeId === archNode.id;
-          const isTo = activeStep?.toNodeId === archNode.id;
-          return {
-            id: archNode.id,
-            type: 'atlasNode',
-            position: wfLayoutPos.get(archNode.id) || { x: 0, y: 0 },
-            data: {
-              archNode,
-              zoomLevel: archNode.zoomLevel,
-              hasChildren: false,
-              isCollapsed: false,
-              isSelected: isFrom || isTo,
-              highlightState: isTo ? 'selected' : isFrom ? 'upstream' : 'none',
-              overviewMode: true,
-            } satisfies AtlasFlowNodeData,
-          };
-        })
-    );
-
-    setFlowEdges(
-      workflow.steps.map((s) => {
-        const isActive = s.stepNumber === activeStep?.stepNumber;
-        return {
-          id: `wf-step-${s.stepNumber}`,
-          source: s.fromNodeId,
-          target: s.toNodeId,
-          type: 'atlasEdge',
-          animated: isActive,
-          markerEnd: {
-            type: MarkerType.ArrowClosed,
-            width: 14,
-            height: 14,
-            color: isActive ? '#F97316' : '#38BDF8',
-          },
-          data: {
-            archEdge: {
-              id: `wf-step-${s.stepNumber}`,
-              source: s.fromNodeId,
-              target: s.toNodeId,
-              direction: 'unidirectional',
-              relationshipType: 'business_workflow',
-              protocol: `${s.stepNumber}. ${s.protocol}`,
-              dataExchanged: s.dataExchanged,
-              trigger: s.action,
-              workflows: [workflow.id],
-              failureBehavior: 'See workflow branches',
-              supportingEvidence: s.sourceEvidence,
-              visibility: 'public',
-            },
-            showLabel: true,
-            isHighlighted: isActive,
-            isDimmed: false,
-            isActiveFlow: isActive,
-          } satisfies AtlasFlowEdgeData,
-        };
-      })
-    );
-  }, [workflow, activeStepIdx, wfLayoutPos]);
-
-  const filteredWorkflows = useMemo(
-    () =>
-      atlasSnapshot.workflows.filter(
-        (w) => categoryFilter === 'all' || w.category === categoryFilter
-      ),
-    [categoryFilter]
+  const handleSelectWorkflow = useCallback(
+    (wfId: string) => {
+      setSelectedWfId(wfId);
+      const next = new URLSearchParams(searchParams);
+      next.set('id', wfId);
+      setSearchParams(next, { replace: true });
+      setActiveStepIdx(0);
+      setPlaying(false);
+      setSelectedInspectionId(null);
+    },
+    [searchParams, setSearchParams]
   );
 
-  const activeStep = workflow.steps[activeStepIdx] || workflow.steps[0];
+  const toggleDomain = (cat: WorkflowCategory) => {
+    setExpandedDomains((prev) => {
+      const next = new Set(prev);
+      if (next.has(cat)) next.delete(cat);
+      else next.add(cat);
+      return next;
+    });
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+  const groupedWorkflows = useMemo(
+    () =>
+      DOMAIN_META.map((dom) => {
+        const items = atlasSnapshot.workflows.filter((w) => {
+          if (w.category !== dom.id) return false;
+          if (!q) return true;
+          return (
+            w.title.toLowerCase().includes(q) ||
+            w.summary.toLowerCase().includes(q)
+          );
+        });
+        return { ...dom, items };
+      }).filter((g) => g.items.length > 0),
+    [q]
+  );
+
+  const currentDomainLabel = DOMAIN_LABEL_MAP.get(workflow.category) || 'Process';
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-      {/* Workflow Selector Rail */}
-      <aside className="lg:w-72 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col max-h-56 lg:max-h-none overflow-hidden">
-        <div className="p-3 border-b border-[var(--border-subtle)] space-y-2">
-          <div className="flex items-center justify-between">
-            <h1 className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)] flex items-center gap-1.5">
-              <GitBranch className="w-3.5 h-3.5 text-[#0EA5E9]" /> Business Workflows ({filteredWorkflows.length})
-            </h1>
-          </div>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter workflows by category"
-            className="w-full px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-xs text-[var(--text-primary)] outline-none"
-          >
-            <option value="all">All Categories (26)</option>
-            <option value="customer_journey">Customer Journey</option>
-            <option value="technician_operations">Technician Operations</option>
-            <option value="payments_billing">Payments &amp; Billing</option>
-            <option value="erp_store">ERP &amp; Store Sync</option>
-            <option value="realtime_notifications">Notifications &amp; Realtime</option>
-            <option value="operations_deployment">Operations &amp; Deployment</option>
-          </select>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-1.5 space-y-1">
-          {filteredWorkflows.map((wf) => (
-            <button
-              key={wf.id}
-              type="button"
-              onClick={() => {
-                setSelectedWfId(wf.id);
-                const next = new URLSearchParams(searchParams);
-                next.set('id', wf.id);
-                setSearchParams(next, { replace: true });
-                setActiveStepIdx(0);
-                setPlaying(false);
-              }}
-              className={`w-full text-left px-2.5 py-2 rounded-md border text-xs transition-colors ${
-                wf.id === workflow.id
-                  ? 'bg-[#0EA5E9]/12 border-[#0EA5E9]/40 text-[var(--text-primary)] font-medium'
-                  : 'border-transparent hover:bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-              }`}
-            >
-              <div className="truncate">{wf.title}</div>
-              <div className="text-[10.5px] text-[var(--text-muted)] font-mono mt-0.5">
-                {wf.steps.length} steps · {wf.alternativeBranches.length} branch(es)
-              </div>
-            </button>
-          ))}
-        </div>
-      </aside>
-
-      {/* Main Workflow Workspace */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
-        {/* Workflow Header & View Switcher */}
-        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold font-display text-[var(--text-primary)] truncate">
-              {workflow.title}
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)] truncate">{workflow.summary}</p>
-          </div>
-
-          <div className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-xs">
-            {(
-              [
-                ['flowchart', 'Flowchart'],
-                ['sequence', 'Sequence'],
-                ['state', 'State Machine'],
-                ['dataflow', 'Data Flow'],
-                ['text', 'Explanation'],
-              ] as [WorkflowViewMode, string][]
-            ).map(([mode, label]) => (
+    <div className="flex-1 flex min-h-0 overflow-hidden bg-[var(--bg-app)]">
+      {/* Collapsible Domain-Organized Workflow Sidebar */}
+      {browserOpen && (
+        <aside
+          aria-label="Business workflow catalog"
+          data-testid="workflow-browser"
+          className="hidden md:flex w-72 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] flex-col min-h-0 overflow-hidden"
+        >
+          <div className="p-3 border-b border-[var(--border-subtle)] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Business Processes
+              </span>
               <button
-                key={mode}
                 type="button"
-                onClick={() => setViewMode(mode)}
-                className={`px-2.5 py-1 rounded text-[11px] font-medium transition-colors ${
-                  viewMode === mode
-                    ? 'bg-[var(--bg-surface)] text-[#0EA5E9] shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
+                onClick={() => setBrowserOpen(false)}
+                aria-label="Collapse workflow browser"
+                className="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)]"
               >
-                {label}
+                <PanelLeftClose className="w-4 h-4" />
               </button>
-            ))}
+            </div>
+
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] focus-within:border-[var(--border-focus)]">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search processes..."
+                aria-label="Search business workflows"
+                data-testid="workflow-search-input"
+                className="w-full bg-transparent text-[12.5px] outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="text-[var(--text-muted)]"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+            {groupedWorkflows.map((group) => {
+              const isExpanded = Boolean(q) || expandedDomains.has(group.id);
+              return (
+                <div key={group.id} className="space-y-0.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleDomain(group.id)}
+                    data-testid={`wf-domain-${group.id}`}
+                    className="w-full flex items-center justify-between px-2 py-1.5 rounded-md text-left text-[12px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]"
+                  >
+                    <span>{group.label}</span>
+                    {isExpanded ? (
+                      <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                    )}
+                  </button>
+
+                  {isExpanded && (
+                    <div className="pl-2 space-y-0.5 pb-1">
+                      {group.items.map((wf) => {
+                        const active = wf.id === workflow.id;
+                        return (
+                          <button
+                            key={wf.id}
+                            type="button"
+                            onClick={() => handleSelectWorkflow(wf.id)}
+                            data-testid={`wf-item-${wf.id}`}
+                            className={`w-full text-left px-2.5 py-2 rounded-md text-[12.5px] leading-snug transition-colors ${
+                              active
+                                ? 'bg-[var(--yc-blue-soft)] text-[var(--yc-brand)] font-semibold'
+                                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {wf.title.replace(/^\d+\.\s*/, '')}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </aside>
+      )}
+
+      {/* Main Dominant Diagram Workspace */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        {/* Clean Enterprise Workflow Header */}
+        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            {!browserOpen && (
+              <button
+                type="button"
+                onClick={() => setBrowserOpen(true)}
+                aria-label="Expand workflow browser"
+                className="hidden md:inline-flex mt-0.5 p-1.5 rounded-md border border-[var(--border-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] shrink-0"
+              >
+                <PanelLeftOpen className="w-4 h-4" />
+              </button>
+            )}
+
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[11.5px] text-[var(--text-muted)]">
+                <span>Business Flows</span>
+                <ChevronRight className="w-3 h-3" />
+                <span>{currentDomainLabel}</span>
+              </div>
+              <h1 className="text-[15px] sm:text-[16px] font-semibold text-[var(--text-primary)] leading-tight mt-0.5">
+                {workflow.title.replace(/^\d+\.\s*/, '')}
+              </h1>
+              <p className="text-[12.5px] text-[var(--text-secondary)] mt-0.5">
+                {workflow.summary}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Compact Mobile Selector */}
+            <select
+              value={workflow.id}
+              onChange={(e) => handleSelectWorkflow(e.target.value)}
+              aria-label="Select business process"
+              className="md:hidden px-2.5 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[12px] text-[var(--text-primary)] max-w-[220px]"
+            >
+              {atlasSnapshot.workflows.map((wf) => (
+                <option key={wf.id} value={wf.id}>
+                  {wf.title.replace(/^\d+\.\s*/, '')}
+                </option>
+              ))}
+            </select>
+
+            {/* Restrained Segmented View Switch */}
+            <div
+              className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-0.5 text-[12px]"
+              role="group"
+              aria-label="Workflow visualization mode"
+            >
+              {(
+                [
+                  ['process', 'Swimlanes'],
+                  ['sequence', 'Sequence'],
+                  ['state', 'State'],
+                  ['summary', 'Summary'],
+                ] as [WorkflowViewMode, string][]
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setViewMode(mode)}
+                  className={`px-2.5 py-1 rounded-md transition-colors whitespace-nowrap ${
+                    viewMode === mode
+                      ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-sm)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Playback Controls */}
-        <div className="shrink-0 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setPlaying(false);
-                setActiveStepIdx(0);
-              }}
-              aria-label="Restart workflow"
-              className="p-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
+        {/* Full-Height Diagram or Alternate Mode Container (Zero Nested Scrollbars on Process View) */}
+        {viewMode === 'process' && (
+          <ReactFlowProvider>
+            <WorkflowCanvas
+              workflow={workflow}
+              activeStepIdx={activeStepIdx}
+              selectedInspectionId={selectedInspectionId}
+              onSelectInspection={setSelectedInspectionId}
+              playing={playing}
+              onTogglePlay={() => setPlaying((p) => !p)}
+              onStepPrev={() => {
                 setPlaying(false);
                 setActiveStepIdx((i) => Math.max(0, i - 1));
               }}
-              aria-label="Previous step"
-              className="p-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9]"
-            >
-              <SkipBack className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPlaying((p) => !p)}
-              data-testid="workflow-play-toggle"
-              className="inline-flex items-center gap-1 px-3 py-1 rounded bg-[#0E395B] hover:bg-[#1D6FA5] text-white font-medium"
-            >
-              {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              {playing ? 'Pause' : 'Play'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
+              onStepNext={() => {
                 setPlaying(false);
                 setActiveStepIdx((i) => Math.min(workflow.steps.length - 1, i + 1));
               }}
-              aria-label="Next step"
-              className="p-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9]"
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-            </button>
+              onRestart={() => {
+                setPlaying(false);
+                setActiveStepIdx(0);
+              }}
+              speedMs={speedMs}
+              onChangeSpeed={setSpeedMs}
+            />
+          </ReactFlowProvider>
+        )}
 
-            <select
-              value={speedMs}
-              onChange={(e) => setSpeedMs(Number(e.target.value))}
-              aria-label="Playback speed"
-              className="ml-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-mono"
-            >
-              <option value={2400}>0.75x</option>
-              <option value={1800}>1.0x</option>
-              <option value={1100}>1.5x</option>
-              <option value={750}>2.0x</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1 overflow-x-auto">
-            {workflow.steps.map((s, idx) => (
-              <button
-                key={s.stepNumber}
-                type="button"
-                onClick={() => {
-                  setPlaying(false);
-                  setActiveStepIdx(idx);
-                }}
-                className={`px-2 py-0.5 rounded font-mono text-[11px] border transition-colors ${
-                  idx === activeStepIdx
-                    ? 'bg-[#F97316]/15 border-[#F97316] text-[#F97316] font-semibold'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)]'
-                }`}
-              >
-                Step {s.stepNumber}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Active View Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
-          {/* Active Step Spotlight Banner */}
-          {activeStep && (
-            <div className="p-3 rounded-lg border border-[#F97316]/40 bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div className="space-y-0.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
-                  <span className="px-1.5 py-0.5 rounded bg-[#F97316]/15 text-[#F97316] font-mono text-[10.5px]">
-                    STEP {activeStep.stepNumber}/{workflow.steps.length}
-                  </span>
-                  <span>{activeStep.title}</span>
-                  <span className="text-[11px] font-mono text-[#0EA5E9]">({activeStep.protocol})</span>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)]">{activeStep.action}</p>
-                <div className="text-[11px] text-[var(--text-muted)] font-mono">
-                  Data: {activeStep.dataExchanged} · Evidence: {activeStep.sourceEvidence}
-                </div>
-              </div>
-              {activeStep.stateTransition && (
-                <span className="px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] font-mono text-[11px] text-emerald-400 shrink-0">
-                  {activeStep.stateTransition}
-                </span>
-              )}
-            </div>
-          )}
-
-          {viewMode === 'flowchart' && (
-            <div className="h-[380px] rounded-xl border border-[var(--border-subtle)] overflow-hidden bg-[var(--bg-app)]">
-              <ReactFlowProvider>
-                <ReactFlow
-                  key={`${workflow.id}-${wfLayoutPos.size}`}
-                  nodes={flowNodes}
-                  edges={flowEdges}
-                  nodeTypes={nodeTypes}
-                  edgeTypes={edgeTypes}
-                  onNodeClick={(_e, n) => selectNode(n.id)}
-                  fitView
-                  fitViewOptions={{ padding: 0.18, maxZoom: 1.05 }}
-                  proOptions={{ hideAttribution: true }}
-                >
-                  <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--grid-dot)" />
-                </ReactFlow>
-              </ReactFlowProvider>
-            </div>
-          )}
-
-          {viewMode === 'sequence' && (
+        {viewMode === 'sequence' && (
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <MermaidDiagram chart={workflow.sequenceMermaid} title={`${workflow.id}-sequence`} />
-          )}
+          </div>
+        )}
 
-          {viewMode === 'state' && (
+        {viewMode === 'state' && (
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <MermaidDiagram chart={workflow.stateMachineMermaid} title={`${workflow.id}-state`} />
-          )}
+          </div>
+        )}
 
-          {viewMode === 'dataflow' && (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] text-[11px] text-[var(--text-muted)]">
-                  <tr>
-                    <th className="p-2.5">#</th>
-                    <th className="p-2.5">Actor</th>
-                    <th className="p-2.5">Source → Target</th>
-                    <th className="p-2.5">Protocol</th>
-                    <th className="p-2.5">Data Exchanged</th>
-                    <th className="p-2.5">State Transition</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {workflow.steps.map((s, idx) => (
-                    <tr
-                      key={s.stepNumber}
-                      onClick={() => setActiveStepIdx(idx)}
-                      className={`border-b border-[var(--border-subtle)] cursor-pointer ${
-                        idx === activeStepIdx ? 'bg-[#F97316]/8' : 'hover:bg-[var(--bg-panel)]'
-                      }`}
-                    >
-                      <td className="p-2.5 font-mono">{s.stepNumber}</td>
-                      <td className="p-2.5 font-medium">{s.actor}</td>
-                      <td className="p-2.5 font-mono text-[11px]">{s.fromNodeId} → {s.toNodeId}</td>
-                      <td className="p-2.5 font-mono text-[#0EA5E9]">{s.protocol}</td>
-                      <td className="p-2.5 text-[var(--text-secondary)]">{s.dataExchanged}</td>
-                      <td className="p-2.5 font-mono text-[11px] text-emerald-400">{s.stateTransition || '—'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {viewMode === 'text' && (
-            <div className="space-y-3">
-              <div className="p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-                <h3 className="text-xs font-semibold mb-1.5">Actors &amp; Preconditions</h3>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  <strong>Actors:</strong> {workflow.actors.join(' · ')}
-                </p>
-                <ul className="mt-1.5 list-disc list-inside text-xs text-[var(--text-secondary)]">
+        {viewMode === 'summary' && (
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6 max-w-4xl space-y-5">
+            {workflow.preconditions.length > 0 && (
+              <section className="space-y-1.5">
+                <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Preconditions
+                </h2>
+                <ul className="list-disc list-inside text-[13px] text-[var(--text-secondary)] space-y-1">
                   {workflow.preconditions.map((p) => (
                     <li key={p}>{p}</li>
                   ))}
                 </ul>
-              </div>
-              {workflow.steps.map((s) => (
-                <div key={s.stepNumber} className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs space-y-1">
-                  <div className="font-semibold text-[var(--text-primary)]">
-                    {s.stepNumber}. {s.title} — <span className="font-mono text-[#0EA5E9]">{s.actor}</span>
-                  </div>
-                  <p className="text-[var(--text-secondary)]">{s.action}</p>
-                  <div className="font-mono text-[11px] text-[var(--text-muted)]">Evidence: {s.sourceEvidence}</div>
-                </div>
-              ))}
-            </div>
-          )}
+              </section>
+            )}
 
-          {/* Alternative / Failure / Recovery Branches */}
-          <div className="space-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-400" /> Alternative, Failure &amp; Recovery Branches
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {workflow.alternativeBranches.map((br) => (
-                <div
-                  key={br.title}
-                  className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[var(--text-primary)]">{br.title}</span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-400 font-mono text-[10px]">
-                      {br.verified ? 'VERIFIED' : 'HYPOTHETICAL'}
-                    </span>
-                  </div>
-                  <div className="text-[var(--text-muted)]"><strong>Trigger:</strong> {br.trigger}</div>
-                  <div className="text-[var(--text-secondary)]"><strong>Behavior:</strong> {br.behavior}</div>
-                  <div className="text-[#0EA5E9]"><strong>Recovery:</strong> {br.recovery}</div>
+            <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+              <table className="w-full text-left text-[12.5px] border-collapse">
+                <thead className="bg-[var(--bg-panel)] border-b border-[var(--border-subtle)] text-[11.5px] text-[var(--text-muted)]">
+                  <tr>
+                    <th className="p-3 font-medium">Stage</th>
+                    <th className="p-3 font-medium">Actor</th>
+                    <th className="p-3 font-medium">Step &amp; Outcome</th>
+                    <th className="p-3 font-medium">State Transition</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {workflow.steps.map((s) => (
+                    <tr key={s.stepNumber} className="border-b border-[var(--border-subtle)]">
+                      <td className="p-3 font-medium text-[var(--yc-blue)]">{s.stepNumber}</td>
+                      <td className="p-3 font-medium text-[var(--text-primary)]">{s.actor}</td>
+                      <td className="p-3 text-[var(--text-secondary)]">
+                        <div className="font-medium text-[var(--text-primary)]">{s.title}</div>
+                        <div className="text-[12px] mt-0.5">{s.action}</div>
+                      </td>
+                      <td className="p-3 text-[12px] text-[var(--yc-teal)] font-medium">
+                        {s.stateTransition || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            {workflow.alternativeBranches.length > 0 && (
+              <section className="space-y-2">
+                <h2 className="text-[12px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Exceptions &amp; Recovery Paths
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {workflow.alternativeBranches.map((br) => (
+                    <div
+                      key={br.title}
+                      className="p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-1 text-[12.5px]"
+                    >
+                      <div className="font-semibold text-[var(--text-primary)] flex items-center justify-between gap-2">
+                        <span>{br.title}</span>
+                        <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                          {br.verified ? 'Verified' : 'Inferred'}
+                        </span>
+                      </div>
+                      <p className="text-[var(--text-secondary)]">{br.behavior}</p>
+                      <p className="text-[12px] text-[var(--yc-teal)]">Recovery: {br.recovery}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </section>
+            )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -3,45 +3,85 @@
 
 :root,
 html.light {
-  --bg-app: #f6f8fa;
+  --bg-app: #f4f6f9;
+  --bg-canvas: #f8fafc;
   --bg-surface: #ffffff;
-  --bg-panel: #f1f5f9;
+  --bg-panel: #f1f4f8;
   --bg-elevated: #ffffff;
-  --bg-hover: #e2e8f0;
-  --border-subtle: #dbe2ea;
-  --border-strong: #cbd5e1;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --yc-blue: #0e395b;
-  --yc-blue-bright: #1d6fa5;
-  --yc-cyan: #0891b2;
-  --yc-orange: #ea580c;
-  --yc-amber: #d97706;
+  --bg-hover: #eaeff5;
+  --bg-swimlane-even: #f8fafc;
+  --bg-swimlane-odd: #ffffff;
+
+  --border-subtle: #dde3ec;
+  --border-strong: #c5cedb;
+  --border-focus: #1d6fa5;
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #6b7280;
+
+  /* Restrained Enterprise Palette */
+  --yc-brand: #0e395b;
+  --yc-blue: #1d6fa5;
+  --yc-blue-soft: #eef5fa;
+  --yc-teal: #0f766e;
+  --yc-teal-soft: #effaf8;
+  --yc-orange: #c2561a;
+  --yc-orange-soft: #fdf4ee;
+  --yc-success: #15803d;
+  --yc-success-soft: #f0fdf4;
+  --yc-warning: #b45309;
+  --yc-warning-soft: #fffbeb;
+  --yc-danger: #b91c1c;
+  --yc-danger-soft: #fef2f2;
+
   --grid-dot: #cbd5e1;
+  --edge-default: #64748b;
+  --edge-active: #1d6fa5;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 10px 24px rgba(15, 23, 42, 0.10);
 }
 
 html.dark {
-  --bg-app: #0b0f14;
-  --bg-surface: #11161d;
-  --bg-panel: #151c25;
-  --bg-elevated: #1a222d;
-  --bg-hover: #212b38;
-  --border-subtle: #242f3d;
-  --border-strong: #324154;
-  --text-primary: #e6edf3;
-  --text-secondary: #9fb0c3;
-  --text-muted: #6e8094;
-  --yc-blue: #1e5f8f;
-  --yc-blue-bright: #38bdf8;
-  --yc-cyan: #22d3ee;
-  --yc-orange: #f97316;
-  --yc-amber: #f59e0b;
-  --grid-dot: #1f2937;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  /* Mature Neutral Charcoal Dark Theme — zero gaming navy or neon */
+  --bg-app: #121417;
+  --bg-canvas: #16181c;
+  --bg-surface: #1c1f24;
+  --bg-panel: #22262c;
+  --bg-elevated: #272b33;
+  --bg-hover: #2d323b;
+  --bg-swimlane-even: #16181c;
+  --bg-swimlane-odd: #191c21;
+
+  --border-subtle: #2c313a;
+  --border-strong: #3e4552;
+  --border-focus: #5ea3d1;
+
+  --text-primary: #eef0f3;
+  --text-secondary: #b0b7c3;
+  --text-muted: #828b99;
+
+  --yc-brand: #4b8ec2;
+  --yc-blue: #5ea3d1;
+  --yc-blue-soft: rgba(94, 163, 209, 0.14);
+  --yc-teal: #4db6ac;
+  --yc-teal-soft: rgba(77, 182, 172, 0.14);
+  --yc-orange: #e0864b;
+  --yc-orange-soft: rgba(224, 134, 75, 0.14);
+  --yc-success: #4ade80;
+  --yc-success-soft: rgba(74, 222, 128, 0.12);
+  --yc-warning: #fbbf24;
+  --yc-warning-soft: rgba(251, 191, 36, 0.12);
+  --yc-danger: #f87171;
+  --yc-danger-soft: rgba(248, 113, 113, 0.12);
+
+  --grid-dot: #2b3038;
+  --edge-default: #828b99;
+  --edge-active: #5ea3d1;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.45);
 }
 
 * {
@@ -56,19 +96,22 @@ body,
   padding: 0;
   background-color: var(--bg-app);
   color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  transition: background-color 180ms ease, color 180ms ease;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .font-display {
-  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  letter-spacing: -0.015em;
 }
 
 .font-mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-/* Crisp custom scrollbars */
+/* Clean enterprise scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -81,7 +124,6 @@ body,
   border-radius: 3px;
 }
 
-/* React Flow theme integration */
 .react-flow__controls {
   box-shadow: var(--shadow-sm) !important;
   border: 1px solid var(--border-subtle) !important;
@@ -119,11 +161,8 @@ body,
   .no-print {
     display: none !important;
   }
-  body,
-  #root {
+  body {
     background: #ffffff !important;
-    color: #000000 !important;
-    height: auto !important;
-    overflow: visible !important;
+    color: #111827 !important;
   }
 }

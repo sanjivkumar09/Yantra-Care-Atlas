@@ -42,18 +42,22 @@ export function InfrastructureExplorerPage() {
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-            <HardDrive className="w-4 h-4 text-[#0EA5E9]" /> Infrastructure Explorer
+          <h1 className="text-base font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <HardDrive className="w-4 h-4 text-[var(--yc-blue)]" /> Infrastructure Topology
           </h1>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Verified production process separation, proxy routing, database pool budgets, and storage topology. Resource figures reflect verified configuration limits, not live production telemetry.
+          <p className="text-[12.5px] text-[var(--text-secondary)] mt-0.5">
+            Configured production process boundaries, reverse proxy routing, database pool budgets, and storage layout. Figures reflect documented configuration budgets at snapshot{' '}
+            <span className="font-mono text-[11.5px] text-[var(--text-primary)]">
+              {atlasSnapshot.generatedAt}
+            </span>
+            , not live server telemetry.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={() => navigate('/deployment')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0E395B] hover:bg-[#1D6FA5] text-white text-xs font-medium"
+          onClick={() => navigate('/infrastructure?tab=deployment')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[var(--yc-brand)] text-white text-[12px] font-medium hover:opacity-95"
         >
           View Deployment Pipeline <ArrowRight className="w-3.5 h-3.5" />
         </button>
@@ -61,12 +65,12 @@ export function InfrastructureExplorerPage() {
 
       {/* API vs Worker Explicit Comparison */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="p-4 rounded-xl border border-sky-500/30 bg-[var(--bg-surface)] space-y-2">
+        <div className="p-4 rounded-lg border border-[var(--border-subtle)] border-l-4 border-l-[var(--yc-blue)] bg-[var(--bg-surface)] space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-display font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
-              <Server className="w-4 h-4 text-sky-400" /> yantra-api Process
+            <span className="font-semibold text-[13.5px] text-[var(--text-primary)] flex items-center gap-2">
+              <Server className="w-4 h-4 text-[var(--yc-blue)]" /> yantra-api Process
             </span>
-            <span className="font-mono text-[10.5px] px-2 py-0.5 rounded bg-sky-500/12 text-sky-400">
+            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[var(--bg-panel)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
               DISABLE_CRONS=true
             </span>
           </div>
@@ -78,12 +82,12 @@ export function InfrastructureExplorerPage() {
           </ul>
         </div>
 
-        <div className="p-4 rounded-xl border border-orange-500/30 bg-[var(--bg-surface)] space-y-2">
+        <div className="p-4 rounded-lg border border-[var(--border-subtle)] border-l-4 border-l-[var(--yc-orange)] bg-[var(--bg-surface)] space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-display font-bold text-sm text-[var(--text-primary)] flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-orange-400" /> yantra-worker Process
+            <span className="font-semibold text-[13.5px] text-[var(--text-primary)] flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-[var(--yc-orange)]" /> yantra-worker Process
             </span>
-            <span className="font-mono text-[10.5px] px-2 py-0.5 rounded bg-orange-500/12 text-orange-400">
+            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[var(--bg-panel)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
               forceLeader: true
             </span>
           </div>
@@ -103,7 +107,7 @@ export function InfrastructureExplorerPage() {
           return (
             <div key={layer.title} className="space-y-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
-                <Icon className="w-3.5 h-3.5 text-[#0EA5E9]" /> {layer.title}
+                <Icon className="w-3.5 h-3.5 text-[var(--yc-blue)]" /> {layer.title}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 {layer.items.map((item) => (
@@ -121,7 +125,7 @@ export function InfrastructureExplorerPage() {
                         selectNode(item.id);
                         navigate('/architecture');
                       }}
-                      className="text-left text-[11px] text-[#0EA5E9] hover:underline inline-flex items-center gap-1"
+                      className="text-left text-[11px] text-[var(--yc-blue)] hover:underline inline-flex items-center gap-1"
                     >
                       Inspect node <ArrowRight className="w-3 h-3" />
                     </button>
@@ -159,7 +163,7 @@ export function InfrastructureExplorerPage() {
       </div>
 
       <div className="p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11px] text-[var(--text-muted)] flex items-center gap-2">
-        <Shield className="w-4 h-4 shrink-0 text-[#0EA5E9]" />
+        <Shield className="w-4 h-4 shrink-0 text-[var(--yc-blue)]" />
         Public build excludes internal IP addresses, filesystem usernames, SSH/Tailscale addresses, and environment secrets.
       </div>
     </div>

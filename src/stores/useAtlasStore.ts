@@ -163,7 +163,7 @@ const ALL_STATUSES: ImplementationStatus[] = [
 export const useAtlasStore = create<AtlasState>()(
   persist(
     (set, get) => ({
-      theme: 'dark',
+      theme: 'light',
       sidebarCollapsed: false,
       mobileNavOpen: false,
       inspectorOpen: false,
@@ -400,11 +400,13 @@ export const useAtlasStore = create<AtlasState>()(
     }),
     {
       name: 'yantra-care-atlas-prefs',
-      version: 2,
-      migrate: (persistedState: unknown) => {
+      version: 3,
+      migrate: (persistedState: unknown, oldVersion: number) => {
         const s = (persistedState as Record<string, unknown>) || {};
         return {
-          theme: (s.theme === 'light' ? 'light' : 'dark') as 'dark' | 'light',
+          theme: (oldVersion < 3 ? 'light' : s.theme === 'dark' ? 'dark' : 'light') as
+            | 'dark'
+            | 'light',
           sidebarCollapsed: Boolean(s.sidebarCollapsed),
           inspectorWidth: typeof s.inspectorWidth === 'number' ? s.inspectorWidth : 376,
           showEdgeLabels: s.showEdgeLabels !== false,

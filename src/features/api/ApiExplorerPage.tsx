@@ -60,7 +60,7 @@ export function ApiExplorerPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-base font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-              <Server className="w-4 h-4 text-[#0EA5E9]" /> API Explorer
+              <Server className="w-4 h-4 text-[var(--yc-blue)]" /> API Explorer
             </h1>
             <p className="text-xs text-[var(--text-secondary)]">
               {filtered.length} of {atlasSnapshot.endpoints.length} verified endpoints extracted from Express AST &amp; ERP backend. Static synthetic documentation only — never calls production.
@@ -141,7 +141,7 @@ export function ApiExplorerPage() {
               onClick={() => setSelectedId(ep.id)}
               className={`w-full text-left px-2.5 py-2 rounded-md border text-xs transition-colors flex items-center justify-between gap-2 ${
                 selected?.id === ep.id
-                  ? 'bg-[#0EA5E9]/10 border-[#0EA5E9]/40'
+                  ? 'bg-[var(--yc-blue-soft)] border-[var(--yc-blue)]/40'
                   : 'border-transparent bg-[var(--bg-surface)] hover:bg-[var(--bg-panel)]'
               }`}
             >
@@ -184,7 +184,7 @@ export function ApiExplorerPage() {
                       selectNode(selected.relatedNodeId);
                       navigate('/architecture');
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9] text-xs"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)] text-xs"
                   >
                     Node: {selected.relatedNodeId} <ArrowRight className="w-3 h-3" />
                   </button>

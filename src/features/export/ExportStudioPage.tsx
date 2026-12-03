@@ -117,7 +117,7 @@ export function ExportStudioPage() {
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
       <div>
         <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-          <Download className="w-4 h-4 text-[#0EA5E9]" /> Export Studio
+          <Download className="w-4 h-4 text-[var(--yc-blue)]" /> Export Studio
         </h1>
         <p className="text-xs text-[var(--text-secondary)]">
           Generate clean vector, raster, structured data, Markdown, print PDF, and standalone offline HTML exports.
@@ -186,9 +186,9 @@ export function ExportStudioPage() {
           type="button"
           onClick={handleExportSvg}
           data-testid="export-svg-btn"
-          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] space-y-1"
+          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] space-y-1"
         >
-          <div className="font-semibold flex items-center gap-2"><FileCode className="w-4 h-4 text-[#0EA5E9]" /> Vector SVG</div>
+          <div className="font-semibold flex items-center gap-2"><FileCode className="w-4 h-4 text-[var(--yc-blue)]" /> Vector SVG</div>
           <p className="text-[var(--text-secondary)]">Scalable diagram of {scopedData.nodes.length} nodes &amp; {scopedData.edges.length} edges.</p>
         </button>
 
@@ -196,7 +196,7 @@ export function ExportStudioPage() {
           type="button"
           onClick={handleExportPng}
           data-testid="export-png-btn"
-          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] space-y-1"
+          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] space-y-1"
         >
           <div className="font-semibold flex items-center gap-2"><Image className="w-4 h-4 text-[#F97316]" /> High-Res 2x PNG</div>
           <p className="text-[var(--text-secondary)]">Crisp rasterized PNG suitable for slides and reports.</p>
@@ -206,7 +206,7 @@ export function ExportStudioPage() {
           type="button"
           onClick={handleExportJson}
           data-testid="export-json-btn"
-          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] space-y-1"
+          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] space-y-1"
         >
           <div className="font-semibold flex items-center gap-2"><FileJson className="w-4 h-4 text-emerald-400" /> Architecture JSON</div>
           <p className="text-[var(--text-secondary)]">Validated schema-compliant snapshot JSON.</p>
@@ -216,7 +216,7 @@ export function ExportStudioPage() {
           type="button"
           onClick={handleExportMarkdown}
           data-testid="export-md-btn"
-          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] space-y-1"
+          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] space-y-1"
         >
           <div className="font-semibold flex items-center gap-2"><FileText className="w-4 h-4 text-indigo-400" /> Markdown Documentation</div>
           <p className="text-[var(--text-secondary)]">Structured engineering spec for Git repos and wikis.</p>
@@ -225,7 +225,7 @@ export function ExportStudioPage() {
         <button
           type="button"
           onClick={() => window.print()}
-          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] space-y-1"
+          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] space-y-1"
         >
           <div className="font-semibold flex items-center gap-2"><Printer className="w-4 h-4 text-purple-400" /> Print-Friendly PDF</div>
           <p className="text-[var(--text-secondary)]">Uses dedicated @media print CSS to output clean PDF.</p>
@@ -235,7 +235,7 @@ export function ExportStudioPage() {
           type="button"
           onClick={handleExportOfflineHtml}
           data-testid="export-html-btn"
-          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] space-y-1"
+          className="text-left p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] space-y-1"
         >
           <div className="font-semibold flex items-center gap-2"><Download className="w-4 h-4 text-teal-400" /> Standalone Offline HTML</div>
           <p className="text-[var(--text-secondary)]">Single-file HTML with embedded SVG &amp; searchable inventory (static diagram only).</p>

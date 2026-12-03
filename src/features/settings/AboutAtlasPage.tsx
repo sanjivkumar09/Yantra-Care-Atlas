@@ -13,7 +13,7 @@ export function AboutAtlasPage() {
           <img src={wordmarkSrc} alt="Yantra Care official logo" className="h-7 object-contain" />
         </div>
         <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-          <Info className="w-4 h-4 text-[#0EA5E9]" /> About Yantra Care Atlas
+          <Info className="w-4 h-4 text-[var(--yc-blue)]" /> About Yantra Care Atlas
         </h1>
         <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
           Yantra Care Atlas is an independent, static-first interactive architecture documentation platform built from verified source analysis across the Yantra Care Web/API/Admin/TEMS repository, Customer Flutter app, Yantra Pro Technician Flutter app, and Yantra ERP desktop platform.

@@ -30,11 +30,11 @@ export function DeploymentPipelinePage() {
               onClick={() => setSelectedStageId(stage.id)}
               className={`text-left p-3 rounded-xl border transition-colors ${
                 active
-                  ? 'border-[#0EA5E9] bg-[#0EA5E9]/10'
+                  ? 'border-[var(--yc-blue)] bg-[var(--yc-blue-soft)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]'
               }`}
             >
-              <div className="font-mono text-[10.5px] text-[#0EA5E9]">STAGE {stage.order}</div>
+              <div className="font-mono text-[10.5px] text-[var(--yc-blue)]">STAGE {stage.order}</div>
               <div className="text-xs font-semibold text-[var(--text-primary)] mt-0.5">{stage.name}</div>
             </button>
           );

@@ -80,7 +80,7 @@ export function MermaidDiagram({ chart, title }: MermaidDiagramProps) {
             type="button"
             onClick={handleExportSvg}
             disabled={!svg}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] text-[11px]"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] text-[11px]"
           >
             <Download className="w-3 h-3" /> SVG
           </button>

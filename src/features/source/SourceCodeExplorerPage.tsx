@@ -64,7 +64,7 @@ export function SourceCodeExplorerPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-            <Code2 className="w-4 h-4 text-[#0EA5E9]" /> Source Code Evidence Explorer
+            <Code2 className="w-4 h-4 text-[var(--yc-blue)]" /> Source Code Evidence Explorer
           </h1>
           <p className="text-xs text-[var(--text-secondary)]">
             Every architecture component mapped back to verified repository files and commit hashes.
@@ -98,7 +98,7 @@ export function SourceCodeExplorerPage() {
 
       {edition === 'public' && (
         <div className="p-3 rounded-lg border border-sky-500/30 bg-sky-500/8 text-xs text-[var(--text-secondary)] flex items-center gap-2">
-          <Lock className="w-4 h-4 text-[#0EA5E9] shrink-0" />
+          <Lock className="w-4 h-4 text-[var(--yc-blue)] shrink-0" />
           Public Edition: Private source contents, local developer paths, and line-level sensitive internals are physically excluded from this build.
         </div>
       )}
@@ -117,7 +117,7 @@ export function SourceCodeExplorerPage() {
           <tbody>
             {filtered.map((item, idx) => (
               <tr key={`${item.repo}-${item.file}-${idx}`} className="border-b border-[var(--border-subtle)] hover:bg-[var(--bg-panel)]">
-                <td className="p-2.5 font-mono text-[#0EA5E9]">{item.repo}</td>
+                <td className="p-2.5 font-mono text-[var(--yc-blue)]">{item.repo}</td>
                 <td className="p-2.5 font-mono">
                   <div>{item.file}</div>
                   {item.lineRange && <div className="text-[10px] text-[var(--text-muted)]">{item.lineRange}</div>}
@@ -132,7 +132,7 @@ export function SourceCodeExplorerPage() {
                       selectNode(item.nodeId);
                       navigate('/architecture');
                     }}
-                    className="inline-flex items-center gap-1 text-[#0EA5E9] hover:underline"
+                    className="inline-flex items-center gap-1 text-[var(--yc-blue)] hover:underline"
                   >
                     Graph <ArrowRight className="w-3 h-3" />
                   </button>

@@ -195,7 +195,7 @@ export function RightInspector() {
               <button
                 type="button"
                 onClick={() => selectNode(parentNode.id)}
-                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0EA5E9] hover:underline"
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--yc-blue)] hover:underline"
               >
                 {parentNode.name}
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -211,7 +211,7 @@ export function RightInspector() {
               <button
                 type="button"
                 onClick={() => drillIntoSubsystem(selectedNode.id)}
-                className="px-2 py-1 rounded-md bg-[#0EA5E9] text-white text-[11px] font-medium hover:bg-[#0284C7]"
+                className="px-2 py-1 rounded-md bg-[var(--yc-brand)] text-white text-[11px] font-medium hover:bg-[#0284C7]"
               >
                 Drill In
               </button>
@@ -246,12 +246,12 @@ export function RightInspector() {
           {(selectedNode.securityConsiderations || []).length > 0 && (
             <div>
               <h4 className="font-semibold text-[var(--text-primary)] mb-1.5 flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-[#0EA5E9]" /> Security Boundaries
+                <Shield className="w-3.5 h-3.5 text-[var(--yc-blue)]" /> Security Boundaries
               </h4>
               <ul className="space-y-1">
                 {(selectedNode.securityConsiderations || []).map((item, idx) => (
                   <li key={idx} className="text-[var(--text-secondary)] flex items-start gap-1.5">
-                    <span className="text-[#0EA5E9] mt-0.5">•</span>
+                    <span className="text-[var(--yc-blue)] mt-0.5">•</span>
                     <span>{item}</span>
                   </li>
                 ))}
@@ -276,12 +276,12 @@ export function RightInspector() {
                     key={edge.id}
                     type="button"
                     onClick={() => selectNode(edge.source)}
-                    className="w-full text-left p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9] flex items-center justify-between gap-2"
+                    className="w-full text-left p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)] flex items-center justify-between gap-2"
                   >
                     <span className="font-medium text-[var(--text-primary)] truncate">
                       {edge.source}
                     </span>
-                    <span className="font-mono text-[10px] text-[#0EA5E9] shrink-0">
+                    <span className="font-mono text-[10px] text-[var(--yc-blue)] shrink-0">
                       {edge.protocol}
                     </span>
                   </button>
@@ -303,7 +303,7 @@ export function RightInspector() {
                     key={edge.id}
                     type="button"
                     onClick={() => selectNode(edge.target)}
-                    className="w-full text-left p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9] flex items-center justify-between gap-2"
+                    className="w-full text-left p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)] flex items-center justify-between gap-2"
                   >
                     <span className="font-medium text-[var(--text-primary)] truncate">
                       {edge.target}
@@ -334,7 +334,7 @@ export function RightInspector() {
                 key={wf.id}
                 type="button"
                 onClick={() => navigate(`/workflows?id=${wf.id}`)}
-                className="w-full text-left p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9]"
+                className="w-full text-left p-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)]"
               >
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-[var(--text-primary)]">{wf.title}</span>
@@ -365,7 +365,7 @@ export function RightInspector() {
                     key={ep.id}
                     type="button"
                     onClick={() => navigate(`/reference?tab=api&q=${encodeURIComponent(ep.path)}`)}
-                    className="w-full text-left p-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9]"
+                    className="w-full text-left p-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)]"
                   >
                     <div className="flex items-center gap-1.5 font-mono text-[10.5px]">
                       <span className="px-1 rounded bg-sky-500/15 text-sky-400">{ep.method}</span>
@@ -456,7 +456,7 @@ export function RightInspector() {
                 <button
                   type="button"
                   onClick={() => navigate(`/infrastructure?tab=simulator&node=${selectedNode.id}`)}
-                  className="text-[#0EA5E9] hover:underline font-medium"
+                  className="text-[var(--yc-blue)] hover:underline font-medium"
                 >
                   Open in Failure Simulator →
                 </button>
@@ -482,7 +482,7 @@ export function RightInspector() {
           aria-orientation="vertical"
           onMouseDown={startResize}
           title="Drag to resize inspector"
-          className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[#0EA5E9]/60 transition-colors z-10"
+          className="absolute left-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-[var(--yc-brand)]/60 transition-colors z-10"
         />
 
         <InspectorHeader
@@ -558,7 +558,7 @@ function DisclosureSection({
         className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-[var(--bg-hover)]"
       >
         <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-          <Icon className="w-3.5 h-3.5 text-[#0EA5E9]" />
+          <Icon className="w-3.5 h-3.5 text-[var(--yc-blue)]" />
           {title}
         </span>
         {open ? (
@@ -666,7 +666,7 @@ function EdgeInspectorBody({
         <button
           type="button"
           onClick={() => onJumpNode(edge.source)}
-          className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] font-mono text-[11px] hover:border-[#0EA5E9]"
+          className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] font-mono text-[11px] hover:border-[var(--yc-blue)]"
         >
           {edge.source}
         </button>
@@ -674,7 +674,7 @@ function EdgeInspectorBody({
         <button
           type="button"
           onClick={() => onJumpNode(edge.target)}
-          className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] font-mono text-[11px] hover:border-[#0EA5E9]"
+          className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] font-mono text-[11px] hover:border-[var(--yc-blue)]"
         >
           {edge.target}
         </button>
@@ -699,7 +699,7 @@ function EdgeInspectorBody({
                 key={sub.id}
                 className="p-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
               >
-                <div className="font-mono text-[10px] text-[#0EA5E9]">
+                <div className="font-mono text-[10px] text-[var(--yc-blue)]">
                   {sub.source} → {sub.target} ({sub.protocol})
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{sub.trigger}</div>
@@ -718,7 +718,7 @@ function EdgeInspectorBody({
                 key={wId}
                 type="button"
                 onClick={() => onJumpWorkflow(wId)}
-                className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9] font-mono text-[10.5px]"
+                className="px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)] font-mono text-[10.5px]"
               >
                 {wId}
               </button>

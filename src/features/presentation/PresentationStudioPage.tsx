@@ -149,10 +149,10 @@ export function PresentationStudioPage() {
             <img src={wordmarkSrc} alt="Yantra Care" className="h-5 object-contain" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-mono text-[#0EA5E9] flex items-center gap-1.5">
-              <Presentation className="w-3.5 h-3.5" /> Scene {scene.order} of {scenes.length} ({progressPct}%)
+            <div className="text-[11.5px] font-medium text-[var(--yc-blue)] flex items-center gap-1.5">
+              <Presentation className="w-3.5 h-3.5" /> Scene {scene.order} of {scenes.length} · {progressPct}%
             </div>
-            <h1 className="text-sm sm:text-base font-bold font-display text-[var(--text-primary)] truncate">
+            <h1 className="text-[15px] sm:text-base font-semibold text-[var(--text-primary)] truncate">
               {scene.title}
             </h1>
           </div>
@@ -162,16 +162,18 @@ export function PresentationStudioPage() {
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs ${
-              showNotes ? 'border-[#0EA5E9] text-[#0EA5E9] bg-[#0EA5E9]/10' : 'border-[var(--border-subtle)]'
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[12px] font-medium ${
+              showNotes
+                ? 'border-[var(--yc-blue)] text-[var(--yc-brand)] bg-[var(--yc-blue-soft)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
             }`}
           >
-            <FileText className="w-3.5 h-3.5" /> Notes
+            <FileText className="w-3.5 h-3.5" /> Speaker Notes
           </button>
           <button
             type="button"
             onClick={toggleFs}
-            className="p-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+            className="p-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]"
             aria-label="Toggle fullscreen presentation"
           >
             {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -179,10 +181,10 @@ export function PresentationStudioPage() {
         </div>
       </div>
 
-      {/* Progress Bar */}
-      <div className="h-1 bg-[var(--bg-panel)] shrink-0">
+      {/* Clean Progress Indicator */}
+      <div className="h-[3px] bg-[var(--bg-panel)] shrink-0">
         <div
-          className="h-full bg-gradient-to-r from-[#0EA5E9] to-[#F97316] transition-all duration-300"
+          className="h-full bg-[var(--yc-brand)] transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
       </div>

@@ -29,14 +29,14 @@ export function buildVectorDiagramSvg(
   const height = pad * 2 + 36 + rows * boxH + (rows - 1) * gapY;
 
   const layerColor: Record<string, string> = {
-    customer: '#0EA5E9',
-    technician: '#F97316',
-    admin: '#6366F1',
-    erp: '#14B8A6',
-    backend: '#1D6FA5',
-    data: '#10B981',
+    customer: '#1D6FA5',
+    technician: '#C2561A',
+    admin: '#4338CA',
+    erp: '#0F766E',
+    backend: '#0E395B',
+    data: '#0F766E',
     infra: '#64748B',
-    external: '#A855F7',
+    external: '#6B7280',
   };
 
   const escapeXml = (s: string) =>
@@ -60,20 +60,20 @@ export function buildVectorDiagramSvg(
   const nodeBoxes = nodes
     .map((n) => {
       const p = pos.get(n.id)!;
-      const accent = layerColor[n.layer] || '#0EA5E9';
+      const accent = layerColor[n.layer] || '#1D6FA5';
       return `<g transform="translate(${p.x}, ${p.y})">
-        <rect width="${boxW}" height="${boxH}" rx="8" fill="#11161D" stroke="#242F3D" stroke-width="1.2" />
+        <rect width="${boxW}" height="${boxH}" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
         <rect width="${boxW}" height="4" rx="2" fill="${accent}" />
-        <text x="12" y="26" fill="#E6EDF3" font-family="Inter, sans-serif" font-size="12" font-weight="600">${escapeXml(n.name.slice(0, 30))}</text>
-        <text x="12" y="44" fill="${accent}" font-family="monospace" font-size="10">${escapeXml(n.layer.toUpperCase())} · ${escapeXml(n.sourceRepo)}</text>
-        <text x="12" y="64" fill="#9FB0C3" font-family="Inter, sans-serif" font-size="10">${escapeXml(n.shortDescription.slice(0, 36))}...</text>
+        <text x="12" y="26" fill="#111827" font-family="Inter, sans-serif" font-size="12" font-weight="600">${escapeXml(n.name.slice(0, 32))}</text>
+        <text x="12" y="44" fill="${accent}" font-family="Inter, sans-serif" font-size="10.5" font-weight="500">${escapeXml(n.layer.toUpperCase())}</text>
+        <text x="12" y="64" fill="#4B5563" font-family="Inter, sans-serif" font-size="10">${escapeXml(n.shortDescription.slice(0, 38))}</text>
       </g>`;
     })
     .join('\n');
 
   const bgRect = options.transparentBg
     ? ''
-    : `<rect width="100%" height="100%" fill="#0B0F14" />`;
+    : `<rect width="100%" height="100%" fill="#F8FAFC" />`;
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
@@ -83,7 +83,7 @@ export function buildVectorDiagramSvg(
     </marker>
   </defs>
   ${bgRect}
-  <text x="${pad}" y="28" fill="#E6EDF3" font-family="Inter, sans-serif" font-size="15" font-weight="700">${escapeXml(options.title)}</text>
+  <text x="${pad}" y="28" fill="#0E395B" font-family="Inter, sans-serif" font-size="15" font-weight="700">${escapeXml(options.title)}</text>
   ${edgePaths}
   ${nodeBoxes}
 </svg>`;

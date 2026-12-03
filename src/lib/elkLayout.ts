@@ -12,24 +12,40 @@ export interface LayoutNodeInput {
 
 const OVERVIEW_COORDS_RIGHT: Record<string, { x: number; y: number }> = {
   // Customer zone
-  'app-customer-flutter': { x: 40, y: 40 },
-  'app-web-portal': { x: 40, y: 158 },
+  'app-customer-flutter': { x: 40, y: 54 },
+  'app-web-portal': { x: 40, y: 174 },
   // Technician & Technician-Only Store zone
-  'app-tech-flutter': { x: 40, y: 306 },
-  'mod-tech-store': { x: 40, y: 426 },
+  'app-tech-flutter': { x: 40, y: 344 },
+  'mod-tech-store': { x: 40, y: 468 },
   // Admin, Edge Infra & ERP zone
-  'app-admin-panel': { x: 350, y: 24 },
-  'app-tems': { x: 350, y: 140 },
-  'group-infra': { x: 350, y: 278 },
-  'app-yantra-erp': { x: 350, y: 426 },
+  'app-admin-panel': { x: 376, y: 54 },
+  'app-tems': { x: 376, y: 174 },
+  'group-infra': { x: 376, y: 344 },
+  'app-yantra-erp': { x: 376, y: 468 },
   // Core Backend Platform (central orchestration)
-  'api-core': { x: 675, y: 205 },
-  'worker-core': { x: 675, y: 365 },
+  'api-core': { x: 716, y: 224 },
+  'worker-core': { x: 716, y: 374 },
   // Data & External integrations
-  'db-mysql-primary': { x: 1005, y: 95 },
-  'infra-redis': { x: 1005, y: 245 },
-  'group-external': { x: 1005, y: 405 },
+  'db-mysql-primary': { x: 1056, y: 112 },
+  'infra-redis': { x: 1056, y: 256 },
+  'group-external': { x: 1056, y: 416 },
 };
+
+export const OVERVIEW_C4_ZONES_RIGHT: {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}[] = [
+  { id: 'zone-customer', label: 'Customer Apps', x: 20, y: 14, width: 288, height: 270 },
+  { id: 'zone-tech', label: 'Technician & Store', x: 20, y: 304, width: 288, height: 276 },
+  { id: 'zone-admin', label: 'Administration', x: 356, y: 14, width: 288, height: 270 },
+  { id: 'zone-erp', label: 'Hosting & ERP', x: 356, y: 304, width: 288, height: 276 },
+  { id: 'zone-core', label: 'Core Platform', x: 696, y: 180, width: 288, height: 312 },
+  { id: 'zone-data', label: 'Data & Integrations', x: 1036, y: 64, width: 292, height: 476 },
+];
 
 const OVERVIEW_COORDS_DOWN: Record<string, { x: number; y: number }> = {
   // Top tier: Clients & Operators

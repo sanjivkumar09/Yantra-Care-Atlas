@@ -33,10 +33,16 @@ import {
 } from 'lucide-react';
 import { atlasSnapshot } from '../../data/snapshotLoader';
 import { AtlasEdge, type AtlasFlowEdgeData } from '../../graph/edges/AtlasEdge';
-import { AtlasNodeCard, type AtlasFlowNodeData } from '../../graph/nodes/AtlasNodeCard';
+import {
+  AtlasNodeCard,
+  C4ZoneBandNode,
+  type AtlasFlowNodeData,
+  type C4ZoneBandData,
+} from '../../graph/nodes/AtlasNodeCard';
 import {
   computeElkLayout,
   computeOverviewZoneLayout,
+  OVERVIEW_C4_ZONES_RIGHT,
 } from '../../lib/elkLayout';
 import {
   computeUpstreamDownstream,
@@ -52,7 +58,7 @@ import {
 } from '../../stores/useAtlasStore';
 import type { ArchitectureLayer } from '../../types/architecture';
 
-const nodeTypes = { atlasNode: AtlasNodeCard };
+const nodeTypes = { atlasNode: AtlasNodeCard, c4Zone: C4ZoneBandNode };
 const edgeTypes = { atlasEdge: AtlasEdge };
 
 const LAYER_LABELS: { id: ArchitectureLayer; label: string; color: string }[] = [
@@ -294,12 +300,32 @@ function ArchitectureCanvasInner() {
 
     const applyPositions = (posMap: Map<string, { x: number; y: number }>) => {
       if (cancelled) return;
-      setNodes(
-        rawNodes.map((node) => ({
+      const zoneNodes: Node[] =
+        isOverviewMode && !activeSubsystemId && layoutDirection === 'RIGHT'
+          ? OVERVIEW_C4_ZONES_RIGHT.map((z) => ({
+              id: z.id,
+              type: 'c4Zone',
+              position: { x: z.x, y: z.y },
+              draggable: false,
+              selectable: false,
+              focusable: false,
+              zIndex: -10,
+              style: { pointerEvents: 'none' },
+              data: {
+                label: z.label,
+                width: z.width,
+                height: z.height,
+              } satisfies C4ZoneBandData,
+            }))
+          : [];
+
+      setNodes([
+        ...zoneNodes,
+        ...rawNodes.map((node) => ({
           ...node,
           position: manualPositionsRef.current[node.id] || posMap.get(node.id) || { x: 0, y: 0 },
-        }))
-      );
+        })),
+      ]);
       setEdges(rawEdges);
 
       requestAnimationFrame(() => {
@@ -342,6 +368,7 @@ function ArchitectureCanvasInner() {
   useEffect(() => {
     setNodes((prev) =>
       prev.map((n) => {
+        if (n.type === 'c4Zone') return n;
         const archNode = (n.data as AtlasFlowNodeData).archNode;
         let highlightState: AtlasFlowNodeData['highlightState'] = 'none';
         if (selectedNodeId) {
@@ -381,7 +408,7 @@ function ArchitectureCanvasInner() {
         const isDimmed =
           (Boolean(selectedNodeId) && !trace.connectedEdges.has(e.id)) ||
           (Boolean(selectedEdgeId) && selectedEdgeId !== e.id);
-        const color = isHighlighted ? '#0EA5E9' : '#64748B';
+        const color = isHighlighted ? '#1D6FA5' : '#64748B';
 
         return {
           ...e,
@@ -593,7 +620,7 @@ function ArchitectureCanvasInner() {
                     }}
                     className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
                       active
-                        ? 'bg-[#0EA5E9] text-white shadow-xs'
+                        ? 'bg-[var(--yc-brand)] text-white shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     data-testid={`detail-level-${opt.id}`}
@@ -610,7 +637,7 @@ function ArchitectureCanvasInner() {
         <div className="flex items-center gap-2">
           {/* Integrated Search */}
           <div className="relative">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] focus-within:border-[#0EA5E9] w-48 sm:w-60">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] focus-within:border-[var(--border-focus)] w-48 sm:w-60">
               <Search className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
               <input
                 ref={searchInputRef}
@@ -684,14 +711,14 @@ function ArchitectureCanvasInner() {
               data-testid="map-filter-btn"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium ${
                 activeFilterCount > 0 || filterOpen
-                  ? 'border-[#0EA5E9] bg-[#0EA5E9]/10 text-[#0EA5E9]'
+                  ? 'border-[var(--yc-blue)] bg-[var(--yc-blue-soft)] text-[var(--yc-blue)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Filter className="w-3.5 h-3.5" />
               <span>Filter</span>
               {activeFilterCount > 0 && (
-                <span className="px-1 rounded bg-[#0EA5E9] text-white text-[10px]">
+                <span className="px-1 rounded bg-[var(--yc-brand)] text-white text-[10px]">
                   {activeFilterCount}
                 </span>
               )}
@@ -709,7 +736,7 @@ function ArchitectureCanvasInner() {
                       resetFilters();
                       shouldFitAfterLayoutRef.current = true;
                     }}
-                    className="text-[11px] text-[#0EA5E9] hover:underline"
+                    className="text-[11px] text-[var(--yc-blue)] hover:underline"
                   >
                     Reset all
                   </button>
@@ -753,7 +780,7 @@ function ArchitectureCanvasInner() {
                           onClick={() => toggleConfidence(c)}
                           className={`px-2.5 py-1 rounded-md border capitalize ${
                             active
-                              ? 'border-[#0EA5E9] bg-[#0EA5E9]/10 text-[#0EA5E9]'
+                              ? 'border-[var(--yc-blue)] bg-[var(--yc-blue-soft)] text-[var(--yc-blue)]'
                               : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
                           }`}
                         >
@@ -805,7 +832,7 @@ function ArchitectureCanvasInner() {
               data-testid="map-view-options-btn"
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11.5px] font-medium ${
                 viewMenuOpen
-                  ? 'border-[#0EA5E9] bg-[#0EA5E9]/10 text-[#0EA5E9]'
+                  ? 'border-[var(--yc-blue)] bg-[var(--yc-blue-soft)] text-[var(--yc-blue)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -826,7 +853,7 @@ function ArchitectureCanvasInner() {
                       }}
                       className={`px-2 py-0.5 text-[11px] ${
                         layoutDirection === 'RIGHT'
-                          ? 'bg-[#0EA5E9] text-white'
+                          ? 'bg-[var(--yc-brand)] text-white'
                           : 'text-[var(--text-secondary)]'
                       }`}
                     >
@@ -840,7 +867,7 @@ function ArchitectureCanvasInner() {
                       }}
                       className={`px-2 py-0.5 text-[11px] ${
                         layoutDirection === 'DOWN'
-                          ? 'bg-[#0EA5E9] text-white'
+                          ? 'bg-[var(--yc-brand)] text-white'
                           : 'text-[var(--text-secondary)]'
                       }`}
                     >
@@ -855,7 +882,7 @@ function ArchitectureCanvasInner() {
                     type="checkbox"
                     checked={showEdgeLabels}
                     onChange={(e) => setShowEdgeLabels(e.target.checked)}
-                    className="accent-[#0EA5E9]"
+                    className="accent-[var(--yc-brand)]"
                   />
                 </label>
 
@@ -865,7 +892,7 @@ function ArchitectureCanvasInner() {
                     type="checkbox"
                     checked={showMinimap}
                     onChange={(e) => setShowMinimap(e.target.checked)}
-                    className="accent-[#0EA5E9]"
+                    className="accent-[var(--yc-brand)]"
                   />
                 </label>
 
@@ -879,7 +906,7 @@ function ArchitectureCanvasInner() {
                     checked={focusMode}
                     onChange={(e) => setFocusMode(e.target.checked)}
                     disabled={!selectedNodeId}
-                    className="accent-[#0EA5E9]"
+                    className="accent-[var(--yc-brand)]"
                   />
                 </label>
 
@@ -897,7 +924,7 @@ function ArchitectureCanvasInner() {
                     <button
                       type="button"
                       onClick={handleSaveLayout}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#0EA5E9] text-white text-[11px]"
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--yc-brand)] text-white text-[11px]"
                     >
                       <Save className="w-3 h-3" />
                       Save
@@ -910,7 +937,7 @@ function ArchitectureCanvasInner() {
                           <button
                             type="button"
                             onClick={() => handleApplySavedLayout(name)}
-                            className="text-left text-[11px] text-[var(--text-primary)] hover:text-[#0EA5E9] truncate flex-1"
+                            className="text-left text-[11px] text-[var(--text-primary)] hover:text-[var(--yc-blue)] truncate flex-1"
                           >
                             {name}
                           </button>
@@ -968,7 +995,7 @@ function ArchitectureCanvasInner() {
             variant={BackgroundVariant.Dots}
             gap={20}
             size={1}
-            color={theme === 'dark' ? '#1E293B' : '#CBD5E1'}
+            color="var(--grid-dot)"
           />
 
           {showMinimap && (
@@ -976,15 +1003,15 @@ function ArchitectureCanvasInner() {
               position="bottom-right"
               pannable
               zoomable
-              className="!bg-[var(--bg-panel)] !border !border-[var(--border-subtle)] !rounded-xl !bottom-14"
-              nodeColor="#38BDF8"
+              className="!bg-[var(--bg-surface)] !border !border-[var(--border-subtle)] !rounded-lg !bottom-14"
+              nodeColor="var(--yc-blue)"
             />
           )}
         </ReactFlow>
 
         {/* Minimal Essential Bottom Canvas Controls */}
         <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex items-center justify-between gap-2">
-          <div className="pointer-events-auto inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 backdrop-blur-xs px-2 py-1 shadow-sm text-[11px]">
+          <div className="pointer-events-auto inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-xs px-2 py-1 shadow-[var(--shadow-sm)] text-[11.5px]">
             <button
               type="button"
               onClick={() => zoomIn({ duration: 150 })}
@@ -1041,12 +1068,6 @@ function ArchitectureCanvasInner() {
                 <Maximize2 className="w-3.5 h-3.5" />
               )}
             </button>
-          </div>
-
-          <div className="hidden md:flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/90 backdrop-blur-xs px-3 py-1 text-[11px] text-[var(--text-muted)]">
-            <span>
-              Click node or connection to inspect · Double-click subsystem to drill in
-            </span>
           </div>
         </div>
       </div>

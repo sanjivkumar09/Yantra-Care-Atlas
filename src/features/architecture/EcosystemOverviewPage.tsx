@@ -88,9 +88,9 @@ export function EcosystemOverviewPage() {
           <button
             type="button"
             onClick={() => navigate('/workflows')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:border-[#0EA5E9] text-xs font-semibold"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)] text-xs font-semibold"
           >
-            <GitBranch className="w-4 h-4 text-[#0EA5E9]" />
+            <GitBranch className="w-4 h-4 text-[var(--yc-blue)]" />
             Explore 26 Business Flows
           </button>
         </div>
@@ -112,7 +112,7 @@ export function EcosystemOverviewPage() {
               key={stat.label}
               type="button"
               onClick={() => navigate(stat.to)}
-              className="text-left p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] transition-colors"
+              className="text-left p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] transition-colors"
             >
               <div className="flex items-center justify-between text-[var(--text-muted)]">
                 <span className="text-[11px]">{stat.label}</span>
@@ -141,7 +141,7 @@ export function EcosystemOverviewPage() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <div className="w-8 h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] flex items-center justify-center">
-                        <Icon className="w-4 h-4 text-[#0EA5E9]" />
+                        <Icon className="w-4 h-4 text-[var(--yc-blue)]" />
                       </div>
                       <div>
                         <h3 className="text-sm font-semibold font-display text-[var(--text-primary)]">{app.title}</h3>
@@ -165,7 +165,7 @@ export function EcosystemOverviewPage() {
                       selectNode(app.id);
                       navigate('/architecture');
                     }}
-                    className="inline-flex items-center gap-1 text-xs font-medium text-[#0EA5E9] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[var(--yc-blue)] hover:underline"
                   >
                     Inspect in Graph <ArrowRight className="w-3.5 h-3.5" />
                   </button>
@@ -189,7 +189,7 @@ export function EcosystemOverviewPage() {
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="font-semibold text-xs text-[var(--text-primary)]">{repo.name}</div>
-                <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono text-[10.5px] text-[#0EA5E9]">
+                <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono text-[10.5px] text-[var(--yc-blue)]">
                   {repo.commitHash} ({repo.branch})
                 </span>
               </div>
@@ -220,10 +220,10 @@ export function EcosystemOverviewPage() {
               key={card.title}
               type="button"
               onClick={() => navigate(card.to)}
-              className="text-left p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#0EA5E9] transition-colors space-y-1"
+              className="text-left p-3.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--yc-blue)] transition-colors space-y-1"
             >
               <div className="flex items-center gap-2 font-semibold text-xs text-[var(--text-primary)]">
-                <Icon className="w-4 h-4 text-[#0EA5E9]" />
+                <Icon className="w-4 h-4 text-[var(--yc-blue)]" />
                 {card.title}
               </div>
               <p className="text-xs text-[var(--text-secondary)]">{card.desc}</p>

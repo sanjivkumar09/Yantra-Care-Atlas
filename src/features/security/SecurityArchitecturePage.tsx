@@ -7,7 +7,7 @@ export function SecurityArchitecturePage() {
     <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
       <div>
         <h1 className="text-lg font-bold font-display text-[var(--text-primary)] flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#0EA5E9]" /> Security Architecture &amp; Trust Boundaries
+          <ShieldCheck className="w-4 h-4 text-[var(--yc-blue)]" /> Security Architecture &amp; Trust Boundaries
         </h1>
         <p className="text-xs text-[var(--text-secondary)]">
           Verified authentication, RBAC boundaries, fail-closed Redis token revocation, server billing authority, and encrypted ERP tunnel controls.
@@ -23,7 +23,7 @@ export function SecurityArchitecturePage() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h2 className="text-sm font-bold font-display text-[var(--text-primary)]">{sb.title}</h2>
-                <div className="font-mono text-[11px] text-[#0EA5E9] mt-0.5">{sb.mechanism}</div>
+                <div className="font-mono text-[11px] text-[var(--yc-blue)] mt-0.5">{sb.mechanism}</div>
               </div>
               <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono text-[10px] uppercase">
                 {sb.layer}

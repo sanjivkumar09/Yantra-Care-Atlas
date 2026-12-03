@@ -39,49 +39,68 @@ export interface AtlasFlowNodeData extends Record<string, unknown> {
   onDrillDown?: (id: string) => void;
 }
 
-const LAYER_META: Record<
-  ArchitectureLayer,
-  { accent: string; tint: string; label: string }
-> = {
+export interface C4ZoneBandData extends Record<string, unknown> {
+  label: string;
+  width: number;
+  height: number;
+}
+
+function C4ZoneBandComponent({ data }: NodeProps) {
+  const d = data as C4ZoneBandData;
+  return (
+    <div
+      style={{ width: d.width, height: d.height }}
+      className="rounded-xl border border-dashed border-[var(--border-strong)]/80 bg-[var(--bg-panel)]/45 pointer-events-none select-none px-3.5 py-2.5"
+    >
+      <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+        {d.label}
+      </div>
+    </div>
+  );
+}
+
+export const C4ZoneBandNode = memo(C4ZoneBandComponent);
+
+const LAYER_META: Record<ArchitectureLayer, { accent: string; tint: string; label: string }> = {
   customer: {
-    accent: '#0EA5E9',
-    tint: 'bg-sky-500/10 text-sky-500',
+    accent: '#1D6FA5',
+    tint: 'bg-[var(--yc-blue-soft)] text-[var(--yc-blue)]',
     label: 'Customer',
   },
   technician: {
-    accent: '#F97316',
-    tint: 'bg-orange-500/10 text-orange-500',
+    accent: '#C2561A',
+    tint: 'bg-[var(--yc-orange-soft)] text-[var(--yc-orange)]',
     label: 'Technician',
   },
   admin: {
-    accent: '#6366F1',
-    tint: 'bg-indigo-500/10 text-indigo-400',
-    label: 'Admin',
+    accent: '#4F46E5',
+    tint: 'bg-[var(--bg-panel)] text-[var(--text-secondary)]',
+    label: 'Administration',
   },
   erp: {
-    accent: '#14B8A6',
-    tint: 'bg-teal-500/10 text-teal-400',
-    label: 'ERP',
+    accent: '#0F766E',
+    tint: 'bg-[var(--yc-teal-soft)] text-[var(--yc-teal)]',
+    label: 'ERP & Store',
   },
   backend: {
-    accent: '#2563EB',
-    tint: 'bg-blue-500/10 text-blue-400',
-    label: 'Core',
+    accent: '#0E395B',
+    tint: 'bg-[var(--yc-blue-soft)] text-[var(--yc-brand)]',
+    label: 'Core Platform',
   },
   data: {
-    accent: '#10B981',
-    tint: 'bg-emerald-500/10 text-emerald-400',
-    label: 'Data',
+    accent: '#0F766E',
+    tint: 'bg-[var(--yc-teal-soft)] text-[var(--yc-teal)]',
+    label: 'Data & Cache',
   },
   infra: {
     accent: '#64748B',
-    tint: 'bg-slate-500/10 text-slate-400',
-    label: 'Edge',
+    tint: 'bg-[var(--bg-panel)] text-[var(--text-secondary)]',
+    label: 'Infrastructure',
   },
   external: {
-    accent: '#A855F7',
-    tint: 'bg-purple-500/10 text-purple-400',
-    label: 'External',
+    accent: '#6B7280',
+    tint: 'bg-[var(--bg-panel)] text-[var(--text-secondary)]',
+    label: 'External Integration',
   },
 };
 
@@ -113,13 +132,6 @@ function CategoryIcon({ category }: { category: ArchitectureNode['category'] }) 
   }
 }
 
-function getCategoryBorderShape(archNode: ArchitectureNode): string {
-  if (archNode.isGroup || archNode.category === 'external_service') {
-    return 'border-dashed';
-  }
-  return 'border-solid';
-}
-
 function AtlasNodeCardComponent({ data }: NodeProps) {
   const d = data as AtlasFlowNodeData;
   const {
@@ -142,36 +154,32 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
   let ringClass = 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]';
   let opacityClass = 'opacity-100';
   if (highlightState === 'selected') {
-    ringClass = 'border-[#0EA5E9] ring-2 ring-[#0EA5E9]/35 shadow-md';
+    ringClass = 'border-[var(--yc-blue)] ring-2 ring-[var(--yc-blue)]/20 shadow-[var(--shadow-md)]';
   } else if (highlightState === 'upstream') {
-    ringClass = 'border-emerald-500 ring-1 ring-emerald-500/35';
+    ringClass = 'border-[var(--yc-teal)] ring-1 ring-[var(--yc-teal)]/25';
   } else if (highlightState === 'downstream') {
-    ringClass = 'border-amber-500 ring-1 ring-amber-500/35';
+    ringClass = 'border-[var(--yc-orange)] ring-1 ring-[var(--yc-orange)]/25';
   } else if (highlightState === 'failed') {
-    ringClass = 'border-rose-500 ring-2 ring-rose-500/40';
+    ringClass = 'border-[var(--yc-danger)] ring-2 ring-[var(--yc-danger)]/25';
   } else if (highlightState === 'degraded') {
-    ringClass = 'border-amber-500 ring-2 ring-amber-500/30';
+    ringClass = 'border-[var(--yc-warning)] ring-2 ring-[var(--yc-warning)]/25';
   } else if (highlightState === 'dimmed') {
     opacityClass = 'opacity-35';
   }
 
   const isTechOnlyStore = archNode.id === 'mod-tech-store';
   const isDatabase = archNode.category === 'database' || archNode.category === 'cache';
-  const isCoreHub = archNode.id === 'api-core';
-  const shapeBorder = getCategoryBorderShape(archNode);
+  const isDashed = Boolean(archNode.isGroup || archNode.category === 'external_service');
   const canExpandOrDrill = Boolean(hasChildren || archNode.isGroup);
 
-  const width = overviewMode ? 232 : 244;
+  const width = overviewMode ? 248 : 250;
 
   return (
     <div
-      className={`group relative ${isDatabase ? 'rounded-2xl' : 'rounded-xl'} border ${shapeBorder} bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-all duration-150 ${ringClass} ${opacityClass}`}
-      style={{
-        width,
-        boxShadow: isCoreHub
-          ? '0 0 0 1px rgba(37, 99, 235, 0.25), var(--shadow-sm)'
-          : undefined,
-      }}
+      className={`group relative ${isDatabase ? 'rounded-2xl' : 'rounded-lg'} border ${
+        isDashed ? 'border-dashed' : 'border-solid'
+      } bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-sm)] transition-colors duration-150 ${ringClass} ${opacityClass}`}
+      style={{ width }}
       data-testid={`arch-node-${archNode.id}`}
     >
       <Handle
@@ -181,32 +189,30 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
       />
 
       <div
-        className={`h-1 w-full ${isDatabase ? 'rounded-t-2xl' : 'rounded-t-xl'}`}
+        className={`h-[3px] w-full ${isDatabase ? 'rounded-t-2xl' : 'rounded-t-lg'}`}
         style={{ backgroundColor: layer.accent }}
       />
 
-      <div className={overviewMode ? 'px-3 py-2.5' : 'px-3 py-2.5'}>
+      <div className="px-3 py-2.5">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-start gap-2 min-w-0">
             <span
-              className={`inline-flex items-center justify-center w-7 h-7 rounded-lg shrink-0 ${layer.tint}`}
+              className={`inline-flex items-center justify-center w-7 h-7 rounded-md shrink-0 mt-0.5 ${layer.tint}`}
               aria-hidden="true"
             >
               <CategoryIcon category={archNode.category} />
             </span>
             <div className="min-w-0">
-              <div className="text-[12.5px] font-semibold leading-tight truncate font-display">
+              <div className="text-[12.5px] font-semibold leading-snug text-[var(--text-primary)] line-clamp-2">
                 {archNode.name}
               </div>
               {isTechOnlyStore && (
-                <div className="text-[9.5px] font-semibold uppercase tracking-wide text-orange-400 mt-0.5">
-                  Technician-Only Access
+                <div className="text-[10.5px] font-semibold text-[var(--yc-orange)] mt-0.5">
+                  Technician-only access
                 </div>
               )}
               {!overviewMode && (
-                <div className="text-[10px] text-[var(--text-muted)] mt-0.5 truncate">
-                  {layer.label}
-                </div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{layer.label}</div>
               )}
             </div>
           </div>
@@ -226,7 +232,7 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
               }}
               title={
                 overviewMode
-                  ? `Explore ${archNode.name} internals`
+                  ? `Open ${archNode.name} internals`
                   : isCollapsed
                     ? 'Expand subsystem'
                     : 'Collapse subsystem'
@@ -238,7 +244,7 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
                     ? `Expand ${archNode.name}`
                     : `Collapse ${archNode.name}`
               }
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-[10px] font-medium text-[var(--text-secondary)] shrink-0"
+              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:bg-[var(--bg-hover)] text-[11px] font-medium text-[var(--text-secondary)] shrink-0"
               data-testid={`drill-node-${archNode.id}`}
             >
               {childCount && childCount > 0 ? <span>{childCount}</span> : null}
@@ -251,7 +257,7 @@ function AtlasNodeCardComponent({ data }: NodeProps) {
           )}
         </div>
 
-        <p className="mt-1.5 text-[11px] leading-snug text-[var(--text-secondary)] line-clamp-1">
+        <p className="mt-1.5 text-[11.5px] leading-snug text-[var(--text-secondary)] line-clamp-1">
           {archNode.shortDescription}
         </p>
       </div>

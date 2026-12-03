@@ -56,9 +56,9 @@ export function TechnicalReferencePage({ initialTab }: { initialTab?: RefTab }) 
               type="button"
               onClick={() => selectTab(t.id)}
               data-testid={`ref-tab-${t.id}`}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[12.5px] font-medium whitespace-nowrap transition-colors ${
                 active
-                  ? 'bg-[#0EA5E9] text-white shadow-xs'
+                  ? 'bg-[var(--yc-brand)] text-white shadow-[var(--shadow-sm)]'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)]'
               }`}
             >

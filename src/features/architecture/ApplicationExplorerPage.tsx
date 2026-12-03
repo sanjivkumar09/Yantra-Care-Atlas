@@ -39,7 +39,7 @@ export function ApplicationExplorerPage() {
             onClick={() => setSelectedApp(g.id)}
             className={`px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${
               selectedApp === g.id
-                ? 'bg-[#0EA5E9]/15 border-[#0EA5E9] text-[#0EA5E9]'
+                ? 'bg-[var(--yc-blue-soft)] border-[var(--yc-blue)] text-[var(--yc-blue)]'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -57,7 +57,7 @@ export function ApplicationExplorerPage() {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2">
-                  <Layers className="w-4 h-4 text-[#0EA5E9]" />
+                  <Layers className="w-4 h-4 text-[var(--yc-blue)]" />
                   <h2 className="text-sm font-semibold font-display text-[var(--text-primary)]">{node.name}</h2>
                 </div>
                 <div className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">
@@ -70,7 +70,7 @@ export function ApplicationExplorerPage() {
                   selectNode(node.id);
                   navigate('/architecture');
                 }}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[#0EA5E9] text-[11px]"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-[var(--yc-blue)] text-[11px]"
               >
                 Focus Graph <ArrowRight className="w-3 h-3" />
               </button>

@@ -144,7 +144,7 @@ export function CommandPalette() {
                       toggleTheme();
                       setCommandPaletteOpen(false);
                     }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11px] hover:border-[#0EA5E9]"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11px] hover:border-[var(--yc-blue)]"
                   >
                     {theme === 'dark' ? <Sun className="w-3 h-3" /> : <Moon className="w-3 h-3" />}
                     Switch Theme
@@ -191,7 +191,7 @@ export function CommandPalette() {
                         key={r}
                         type="button"
                         onClick={() => setQuery(r)}
-                        className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11px] hover:border-[#0EA5E9]"
+                        className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[11px] hover:border-[var(--yc-blue)]"
                       >
                         {r}
                       </button>

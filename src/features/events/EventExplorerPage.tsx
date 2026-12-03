@@ -67,7 +67,7 @@ export function EventExplorerPage() {
             className="p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5 text-xs"
           >
             <div className="flex items-center justify-between gap-2">
-              <code className="text-sm font-mono font-bold text-[#0EA5E9]">{ev.name}</code>
+              <code className="text-sm font-mono font-bold text-[var(--yc-blue)]">{ev.name}</code>
               <span className="px-2 py-0.5 rounded bg-[var(--bg-panel)] border border-[var(--border-subtle)] font-mono text-[10.5px]">
                 {ev.channelType} · {ev.direction}
               </span>
